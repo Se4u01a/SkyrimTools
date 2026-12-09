@@ -3,6 +3,20 @@
 Versions follow `.claude-plugin/plugin.json`; each has a git tag `vX.Y.Z`. Upgrade: `git pull`, run `setup.cmd`
 again, then in Claude Code `/plugin marketplace update skyrim-tools` and restart the session.
 
+## 1.5.1 — 2026-12-09
+
+### Updated
+- **houseCARL `v2.2.3`**: updated the default release tag in `setup.ps1` and the CI MCP schema check (SHA-256 verified); updated `housecarl_compact_plugin` → `housecarl_esl_flag` in `selftest.py` and `skse-plugin-authoring`.
+- **SkyLink AI `v1.7.0`**: updated the pinned release and SHA-256 in `setup.ps1`, added support for the v1.7.0 FOMOD layout (`00 Core\SKSE\Plugins`), gateway stop and `skylink.json` cache invalidation on upgrade.
+- **Skyrim RE Toolkit GDT (`gdt-2026-08-29`)**: `setup.cmd -Ghidra` now downloads the SHA-256-pinned CommonLibSSE `.gdt` archive automatically (SE or AE); `run_ghidra_mcp.cmd` and `doctor.ps1` auto-detect `CommonLibSSE_*.gdt` (preferring SE).
+- **`connect.ps1 -Gateway`**: emit a single shared `skyrim-gateway` MCP block for any client (Codex, VS Code, Cursor, Windsurf, Cline, Gemini CLI, opencode, JSON); added `skylink` to `.vscode/mcp.json`.
+- **MCP Go SDK `v1.9.1`** in `gateway/go.mod`.
+
+### Fixed
+- **`skyrim-gateway`**: serialized per-backend `refreshTools` and deduplicated `Discover` vs `OnStarted` per start count, switched schema cache writes to `os.CreateTemp` + rename, and prevented caller context cancellation during `Ensure` from incrementing backend failure counts.
+- **`selftest.py`**: let explicit process environment variables (`HOUSECARL_EXE`, `SKYRIM_*`) override `HKCU\Environment` registry values in `user_env()`.
+- **Agent adapters & docs**: deduplicated `.clinerules/`, `.cursor/rules/`, `.windsurf/rules/`, and `.github/copilot-instructions.md` into concise pointers to `AGENTS.md`; fixed `GEMINI.md` script path and synchronized all docs and skills.
+
 ## 1.5.0 — 2026-11-24
 
 ### New

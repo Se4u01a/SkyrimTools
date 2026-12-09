@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "skyrim-tools",
   "displayName": "SkyrimTools",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Skyrim SE modding toolkit (install with setup.cmd), usable from Claude Code and any other agent (AGENTS.md, docs/mcp-clients.md): skyrim-gateway MCP facade over houseCARL (load order, records, patches, Papyrus, Nexus), pyghidra-mcp (Ghidra + CommonLibSSE GDT) and optional SkyLink AI (running game); 15 authoring/troubleshooting/RE skills; Papyrus compiler driver; ESP/PEX/save/log/RE scripts.",
   "author": { "name": "Sequoia" },
   "keywords": ["skyrim", "skse", "modding", "mo2", "ghidra", "reverse-engineering"],

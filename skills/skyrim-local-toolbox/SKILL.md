@@ -22,7 +22,7 @@ learned along the way: skill `skyrim-modding-practices`.
 ## Paths (environment variables written by setup.ps1)
 | Variable | What |
 |---|---|
-| `SKYRIM_TOOLS_REPO` | the SkyrimTools repo (scripts, `data\`, and on this machine `houseCARL\`, `re\`, `tools\`) |
+| `SKYRIM_TOOLS_REPO` | the SkyrimTools repo (scripts, `data\`, and on this machine `re\`, `tools\`) |
 | `SKYRIM_TOOLS_HOME` | install root of the heavy parts, default `%LOCALAPPDATA%\SkyrimTools` (`housecarl\server`, `housecarl-data`, `re\`) |
 | `SKYRIM_MO2_DIR` | the MO2 instance, the folder with `ModOrganizer.ini` |
 | `SKYRIM_GAME_DIR` | the game folder (`SkyrimSE.exe`) |
@@ -45,7 +45,7 @@ projects) exists only on the author's machine. On another machine check that the
 ## MCP servers (SkyrimTools `.mcp.json` -> `skyrim-gateway`)
 | Server | What | Installed |
 |---|---|---|
-| `housecarl` | load order, records read/write, conflicts, Papyrus (de)compile, BSA, NIF, Nexus, SKSE layer | `scripts\run_housecarl.cmd` -> `%HOUSECARL_EXE%`, else repo build in `houseCARL\` or release in `%SKYRIM_TOOLS_HOME%\housecarl\server`; settings in `%HOUSECARL_DATA_DIR%` (default `%SKYRIM_TOOLS_HOME%\housecarl-data`); instance = `%SKYRIM_MO2_DIR%` or the one saved with `housecarl_set_mo2_instance`. Author's machine: exe built from `%SKYRIM_TOOLS_REPO%\houseCARL\.claude\worktrees\relative-game-path\src\housecarl-mcp\bin\Release\net10.0\housecarl-mcp.exe` (relative `gamePath=..\` fix, not merged) |
+| `housecarl` | load order, records read/write, conflicts, Papyrus (de)compile, BSA, NIF, Nexus, SKSE layer | `scripts\run_housecarl.cmd` -> `%HOUSECARL_EXE%`, else repo build in `houseCARL\` or release in `%SKYRIM_TOOLS_HOME%\housecarl\server`; settings in `%HOUSECARL_DATA_DIR%` (default `%SKYRIM_TOOLS_HOME%\housecarl-data`); instance = `%SKYRIM_MO2_DIR%` or the one saved with `housecarl_set_mo2_instance`. On portable MO2 instances (`gamePath=..\`), `setup.cmd` builds the tagged release from source with the relative-path fix into `%SKYRIM_TOOLS_HOME%\housecarl\server` |
 | `pyghidra-mcp` | Ghidra decompile / disassemble / xrefs | `scripts\re\run_ghidra_mcp.cmd` + workspace `%SKYRIM_RE_DIR%` (`%SKYRIM_TOOLS_REPO%\re`, contains Ghidra 12.2 in `ghidra_12.2_PUBLIC` + CommonLibSSE GDT type archives) — see `skyrim-reverse-engineering` |
 | `skylink` | the RUNNING game: player, inventory, quests, NPCs, Papyrus calls, console (SkyLink AI) | `scripts\run_skylink.cmd` launches `skylink\server\SkyrimMCP.dll` under `%SKYRIM_TOOLS_HOME%` with .NET 10 (`setup.cmd -SkyLink`). Enable the `SkyLink AI` mod in MO2 for live tools. See `skyrim-live-game`. |
 
@@ -127,5 +127,5 @@ say so when a step cannot be done exactly.
 ## Projects (D:\Games\Issen)
 IssenFramework (own plugin, git), ReactiveDodgeFramework, SkyrimSE_DismemberingFramework, CommonLibSSE-NG (shared by
 xmake builds as `../CommonLibSSE-NG`), `_scratch\` for throwaway files, `_downloads\` for archives (untrusted), `_backups\`.
-On the author's machine `houseCARL\` (MCP server source) and `re\` (RE workspace) live in the SkyrimTools repo root
-(`%SKYRIM_TOOLS_REPO%\houseCARL`, `%SKYRIM_TOOLS_REPO%\re`, both gitignored), no longer under `D:\Games\Issen`.
+On the author's machine `re\` (RE workspace) and `tools\` live in the SkyrimTools repo root
+(`%SKYRIM_TOOLS_REPO%\re`, `%SKYRIM_TOOLS_REPO%\tools`, both gitignored), while `housecarl\server` lives in `%SKYRIM_TOOLS_HOME%`.
