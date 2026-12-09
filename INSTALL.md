@@ -80,8 +80,8 @@ setup.cmd -Uninstall                        убрать плагин и пер�
   `-SkillsTarget <путь>`.
 - **MCP-серверы:** [docs/mcp-clients.md](docs/mcp-clients.md) — готовые конфиги для Codex, VS Code/Copilot, Cursor,
   Windsurf, Cline, Gemini CLI, opencode. Печатает блок с путями этой машины:
-  `scripts\agents\connect.ps1 -Client <codex|vscode|cursor|windsurf|cline|gemini|opencode|json>`.
-- **VS Code:** в репозитории уже есть `.vscode/mcp.json`, `houseCARL` и `pyghidra-mcp` подхватываются при открытии папки.
+  `scripts\agents\connect.ps1 -Client <codex|vscode|cursor|windsurf|cline|gemini|opencode|json>` (с `-Gateway` — один общий `skyrim-gateway`).
+- **VS Code:** в репозитории уже есть `.vscode/mcp.json`, `houseCARL`, `pyghidra-mcp` и `skylink` подхватываются при открытии папки.
 
 Проверка в деле та же: «какой мод побеждает в записи Iron Sword?» — если сервер подключён, агент ответит по живой
 сборке, а не по догадке.
@@ -95,7 +95,7 @@ setup.cmd -Uninstall                        убрать плагин и пер�
 | настройки houseCARL (сохранённый экземпляр MO2) | `%LOCALAPPDATA%\SkyrimTools\housecarl-data` |
 | компилятор Papyrus [papyrus-compiler](https://github.com/russo-2025/papyrus-compiler) (MIT, ~1 МБ, SHA-256 проверяется; без `-NoPapyrus`) | `%LOCALAPPDATA%\SkyrimTools\papyrus-compiler` |
 | ванильные заголовки Papyrus, сгенерированные из `Skyrim - Misc.bsa` при первой компиляции | `%LOCALAPPDATA%\SkyrimTools\papyrus-headers` |
-| JDK 25, Ghidra 12.2, Python venv, проекты Ghidra, копия SkyrimSE.exe (только `-Ghidra`) | `%LOCALAPPDATA%\SkyrimTools\re` |
+| JDK 25, Ghidra 12.2, Python venv, типы CommonLibSSE `.gdt`, проекты Ghidra, копия SkyrimSE.exe (только `-Ghidra`) | `%LOCALAPPDATA%\SkyrimTools\re` |
 | .NET Runtime 10; при необходимости .NET SDK 10 и Python 3.13 | через winget, системно |
 | переменные `SKYRIM_TOOLS_REPO`, `SKYRIM_TOOLS_HOME`, `SKYRIM_MO2_DIR`, `SKYRIM_GAME_DIR`, `SKYRIM_RE_DIR` | переменные пользователя |
 | регистрация плагина | `%USERPROFILE%\.claude\settings.json` (рядом — `settings.json.skyrimtools.bak`) |
@@ -122,7 +122,7 @@ setup.cmd
 
 - **`housecarl` failed в `/mcp`.** Обычно нет .NET Runtime 10 x64: поставь его с
   https://dotnet.microsoft.com/download/dotnet/10.0 (именно x64). Если ругается «houseCARL not found», запусти `setup.cmd` ещё раз.
-- **Портативная сборка MO2 (`gamePath=..\` в `ModOrganizer.ini`).** Релиз houseCARL 2.2.0 такой путь не понимает
+- **Портативная сборка MO2 (`gamePath=..\` в `ModOrganizer.ini`).** Релиз houseCARL 2.2.3 такой путь не понимает
   (пишет «the game Data folder is missing»). Установщик замечает это сам и собирает houseCARL из исходников того же
   тега с исправлением: ставит .NET SDK 10 через winget, сборка занимает около минуты.
 - **Переменные не подхватились.** Закрой все окна Claude Code и терминалов: новые переменные видят только процессы,
@@ -132,7 +132,7 @@ setup.cmd
 - **`pyghidra-mcp` долго стартует.** JVM поднимается 20–60 секунд, это нормально. Первый анализ SkyrimSE.exe
   занимает десятки минут, дальше результат хранится в проекте.
 - **Игра AE (1.6.x).** Всё, кроме RE-скилла, работает. RE-скрипты (`addrlib.py` и соседи) рассчитаны на SE 1.5.97.
-- **`skylink` подключён, но инструменты не отвечают.** Запусти игру через SKSE, загрузи сохранение и проверь, что мод `SkyLink AI` включён в MO2. В списке поддерживаемых версий SkyLink 1.5.0 есть SE 1.5.97. Используй SKSE и Address Library для своей версии игры.
+- **`skylink` подключён, но инструменты не отвечают.** Запусти игру через SKSE, загрузи сохранение и проверь, что мод `SkyLink AI` включён в MO2. В списке поддерживаемых версий SkyLink 1.7.0 есть SE 1.5.97 и AE 1.6.x. Используй SKSE и Address Library для своей версии игры.
 - **Скиллы ссылаются на `D:\Games\Issen\...`.** Это проекты автора (IssenFramework, RDF). У тебя их нет, а Claude
   предупреждён, что эти разделы описывают чужую машину.
 - **Другой агент не видит MCP-серверы.** Сначала запусти лаунчер руками: `scripts\run_housecarl.cmd` (или

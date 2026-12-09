@@ -5,10 +5,12 @@ to other clients: `${CLAUDE_PLUGIN_ROOT}` is a Claude Code variable. Every other
 servers with a literal launcher path (the third, `skylink`, is optional).
 
 `scripts\agents\connect.ps1 -Client <name>` prints the exact block for this machine, filled in and escaped — prefer it
-over hand-editing the snippets below.
+over hand-editing the snippets below. Pass `-Gateway` to emit a single `skyrim-gateway` server (`scripts\run_gateway.cmd`)
+that shares one Ghidra JVM and one SkyLink pipe across all sessions and clients.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\agents\connect.ps1 -Client codex   # or vscode|cursor|windsurf|cline|gemini|opencode|json
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\agents\connect.ps1 -Client codex -Gateway
 ```
 
 ## What the servers are

@@ -29,7 +29,7 @@ except the reverse-engineering scripts still works.
 4. **Find the right skill** in [skills/README.md](skills/README.md). A skill is not a filename to skim: read its
    `SKILL.md` in full, then the `references/` file it tells you to open.
 5. **Wire the MCP servers** with [docs/mcp-clients.md](docs/mcp-clients.md): `scripts\agents\connect.ps1 -Client <name>`
-   prints a ready-to-paste config with absolute paths resolved for this machine.
+   prints a ready-to-paste config with absolute paths resolved for this machine (add `-Gateway` for the shared `skyrim-gateway` daemon).
 
 ## 1. Repository layout
 
@@ -96,7 +96,7 @@ houseCARL tool names are `housecarl_<tool>` on every host — `housecarl_records
 `housecarl_apply`, `housecarl_create`, `housecarl_forward`, `housecarl_check`, `housecarl_compile_script`,
 `housecarl_decompile_script`, `housecarl_bsa_extract`, `housecarl_skse`, `housecarl_load_order_status`,
 `housecarl_layer`, `housecarl_set_mo2_instance`. Start from `housecarl_load_order_status` to see which
-instance houseCARL resolved. The examples target houseCARL 2.2. `tools/list` provides the full input schemas.
+instance houseCARL resolved. The examples target houseCARL 2.2.3. `tools/list` provides the full input schemas.
 `pyghidra-mcp` starts a JVM: allow 20–60 s for the first connection, and the first analysis of `SkyrimSE.exe` takes
 tens of minutes (it is cached in the Ghidra project afterwards).
 
@@ -186,15 +186,15 @@ running `pyghidra-mcp` on streamable HTTP.
 `scripts\run_gateway.cmd` (the plugin's single entry), `scripts\run_housecarl.cmd`, `scripts\run_skylink.cmd` and `scripts\re\run_ghidra_mcp.cmd` are the MCP launchers; the Ghidra one also accepts extra
 arguments (`-t streamable-http -p 8765`) so the Ghidra tools can be driven from a shell without an MCP client.
 
-## 5.1 Optional third-party tools (not installed by `setup.ps1`)
+## 5.1 Optional third-party tools
 
-Used when present; `doctor.ps1` reports them, nothing breaks without them. Put them in place by hand.
+Used when present; `doctor.ps1` reports them, nothing breaks without them.
 
 | Tool | Where it is looked for | Used by |
 |---|---|---|
-| [Skyrim RE Toolkit](https://github.com/ByteBard97/skyrim-re-toolkit) GDT archives | `%SKYRIM_RE_DIR%\gdt\CommonLibSSE_SE_b93280e.gdt` | `run_ghidra_mcp.cmd` passes it as `--gdt`, so decompiled code shows CommonLibSSE types (`Actor`, `TESObjectREFR`) |
-| [BethesdaGhidraScripts](https://github.com/doodlum/BethesdaGhidraScripts) | `%SKYRIM_RE_DIR%\BethesdaGhidraScripts\` | by hand: imports CommonLib/Address Library symbols, vtables and signatures into a Ghidra project |
-| [SageHavokEditor](https://github.com/TheSageLenny/Sage-Havok-Editor) | `%SKYRIM_TOOLS_REPO%\tools\SageHavokEditor\SageHavokEditor.exe` (gitignored) | `scripts\run_sage_havok.cmd`: behavior graph (`.hkx`) editor GUI |
+| [Skyrim RE Toolkit](https://github.com/ByteBard97/skyrim-re-toolkit) GDT archives | `%SKYRIM_RE_DIR%\gdt\CommonLibSSE_*.gdt` (installed by `setup.cmd -Ghidra`, SHA-256 checked) | `run_ghidra_mcp.cmd` auto-passes the matching `.gdt` via `--gdt`, so decompiled code shows CommonLibSSE types (`Actor`, `TESObjectREFR`) |
+| [BethesdaGhidraScripts](https://github.com/doodlum/BethesdaGhidraScripts) (or the [alandtse fork](https://github.com/alandtse/BethesdaGhidraScripts)) | `%SKYRIM_RE_DIR%\BethesdaGhidraScripts\` (by hand) | imports CommonLib/Address Library symbols, vtables and signatures into a Ghidra project |
+| [SageHavokEditor](https://github.com/TheSageLenny/Sage-Havok-Editor) | `%SKYRIM_TOOLS_REPO%\tools\SageHavokEditor\SageHavokEditor.exe` (by hand, gitignored) | `scripts\run_sage_havok.cmd`: behavior graph (`.hkx`) editor GUI |
 
 The heavy parts may also sit in the repo root instead of `%SKYRIM_TOOLS_HOME%`: `re\`, `houseCARL\`, `houseCARL-data\`
 and `tools\` are gitignored, and the launchers fall back to `re\` and a `houseCARL\` build there when the variables point

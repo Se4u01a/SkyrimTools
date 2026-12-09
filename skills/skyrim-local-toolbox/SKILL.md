@@ -42,7 +42,7 @@ projects) exists only on the author's machine. On another machine check that the
   log ON, written to the SKSE OAR log), SKSE Menu Framework, and the mod under test. Local saves/INIs. Test clips here,
   not in STB, so other OAR/DAR mods cannot win the frames. Copy a rebuilt mod over its folder in `mods\`.
 
-## MCP servers (SkyrimTools `.mcp.json`)
+## MCP servers (SkyrimTools `.mcp.json` -> `skyrim-gateway`)
 | Server | What | Installed |
 |---|---|---|
 | `housecarl` | load order, records read/write, conflicts, Papyrus (de)compile, BSA, NIF, Nexus, SKSE layer | `scripts\run_housecarl.cmd` -> `%HOUSECARL_EXE%`, else repo build in `houseCARL\` or release in `%SKYRIM_TOOLS_HOME%\housecarl\server`; settings in `%HOUSECARL_DATA_DIR%` (default `%SKYRIM_TOOLS_HOME%\housecarl-data`); instance = `%SKYRIM_MO2_DIR%` or the one saved with `housecarl_set_mo2_instance`. Author's machine: exe built from `%SKYRIM_TOOLS_REPO%\houseCARL\.claude\worktrees\relative-game-path\src\housecarl-mcp\bin\Release\net10.0\housecarl-mcp.exe` (relative `gamePath=..\` fix, not merged) |
@@ -107,14 +107,14 @@ say so when a step cannot be done exactly.
 - `clip_analyze.py`, `annotate_clips.py`, `build_clip_set.py` — clip root-motion analysis, annotation writing, OAR clip
   sets; `gen_menu_translations.py` — FLICK translations (UTF-16LE BOM, CRLF); `build_fomod.py` — FOMOD archive.
 
-## Reverse engineering toolkits (optional, placed by hand; `setup.ps1` does not install them)
+## Reverse engineering toolkits
 - **Skyrim RE Toolkit** ([ByteBard97/skyrim-re-toolkit](https://github.com/ByteBard97/skyrim-re-toolkit)):
-  - Precompiled Data Type Archives (`.gdt`) in `%SKYRIM_RE_DIR%\gdt\` (`CommonLibSSE_SE_b93280e.gdt`, AE, VR).
-    `run_ghidra_mcp.cmd` automatically passes `--gdt` to `pyghidra-mcp` so decompiled code resolves raw pointers into
+  - Precompiled Data Type Archives (`.gdt`) in `%SKYRIM_RE_DIR%\gdt\` (`CommonLibSSE_*.gdt`; `setup.cmd -Ghidra` downloads the pinned SE/AE `.gdt` automatically).
+    `run_ghidra_mcp.cmd` automatically passes the matching `.gdt` via `--gdt` to `pyghidra-mcp` so decompiled code resolves raw pointers into
     typed engine structs (`TESObjectREFR`, `Actor`, etc.).
-  - Sources and runtime inspection harness in `%SKYRIM_RE_DIR%\skyrim-re-toolkit\`.
-- **BethesdaGhidraScripts** ([doodlum/BethesdaGhidraScripts](https://github.com/doodlum/BethesdaGhidraScripts),
-  `%SKYRIM_RE_DIR%\BethesdaGhidraScripts\`):
+  - Optional sources and runtime inspection harness in `%SKYRIM_RE_DIR%\skyrim-re-toolkit\` (by hand).
+- **BethesdaGhidraScripts** ([doodlum/BethesdaGhidraScripts](https://github.com/doodlum/BethesdaGhidraScripts) or the [alandtse fork](https://github.com/alandtse/BethesdaGhidraScripts),
+  optional by hand in `%SKYRIM_RE_DIR%\BethesdaGhidraScripts\`):
   - Automates Clang-based generation of Ghidra import scripts from CommonLib headers and Address Library.
   - Automatically imports vtables, function signatures, and symbols into Ghidra projects across SE and AE binaries.
 - **Ghidra 12.2** (`%SKYRIM_RE_DIR%\ghidra_12.2_PUBLIC\`, official NSA build):

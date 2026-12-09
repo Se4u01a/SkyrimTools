@@ -22,8 +22,8 @@ The scripts and the ID name table are in SkyrimTools (git, `%SKYRIM_TOOLS_REPO%`
 | `re\ghidra_12.2_PUBLIC\` | Ghidra 12.2 (official NSA build, SHA-256 checked) |
 | `re\jdk-*\` | Temurin JDK 25 (Ghidra 12.2 needs Java 25). Setup records the selected folder in `jdk-current.txt`. |
 | `re\venv\` | Python 3.10-3.13 venv from `requirements-re.txt`: `pyghidra-mcp` 0.3.0, `pyghidra`, the MCP client SDK, `capstone`, `pefile` |
-| `re\gdt\` | optional, put there by hand (not by setup): Data Type Archives from **Skyrim RE Toolkit** (`CommonLibSSE_SE_b93280e.gdt`, AE, VR; auto-passed via `--gdt` when present) |
-| `re\BethesdaGhidraScripts\` | **BethesdaGhidraScripts** by doodlum (pipeline to generate import scripts from CommonLib / Address Library) |
+| `re\gdt\` | Data Type Archives from **Skyrim RE Toolkit** (`CommonLibSSE_SE_b93280e.gdt`, AE, VR; installed by `setup.cmd -Ghidra`, auto-passed via `--gdt` when present) |
+| `re\BethesdaGhidraScripts\` | optional, by hand: **BethesdaGhidraScripts** (doodlum / alandtse fork: Clang pipeline to import CommonLib / Address Library symbols into Ghidra) |
 | `re\skyrim-re-toolkit\` | **Skyrim RE Toolkit** framework repository (type generator, symbol archive, runtime inspection harnesses) |
 | `re\bins\skyrim\SkyrimSE.exe` | a copy of the 1.5.97 exe (the game folder's may change; analyse the copy) |
 | `re\bins\<mod>\` | copies of DLLs (+ their .pdb) taken for analysis |
@@ -83,7 +83,7 @@ Shipped by the SkyrimTools plugin (`.mcp.json`) as server `pyghidra-mcp`, stdio,
 `scripts\re\run_ghidra_mcp.cmd`; tool names contain `pyghidra-mcp` (deferred: load them with ToolSearch "pyghidra"). The JVM starts in ~20-60 s at session start.
 
 `scripts\re\run_ghidra_mcp.cmd` automatically attaches the **Skyrim RE Toolkit** GDT archive
-(`re\gdt\CommonLibSSE_SE_b93280e.gdt`) via `--gdt`, making CommonLibSSE structures (`Actor`, `TESObjectREFR`, etc.)
+(`re\gdt\CommonLibSSE_*.gdt`, preferring SE) via `--gdt`, making CommonLibSSE structures (`Actor`, `TESObjectREFR`, etc.)
 immediately accessible in Ghidra's Data Type Manager.
 
 Tools: `list_project_binaries`, `list_project_binary_metadata`, `decompile_function(binary_name, name_or_address)`,
