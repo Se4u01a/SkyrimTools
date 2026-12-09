@@ -54,11 +54,13 @@ type Daemon struct {
 	backends []*backend.Backend
 	log      *log.Logger
 
-	mu       sync.Mutex
-	routes   map[string]route    // facade name -> backend tool
-	owned    map[string][]string // backend name -> facade names
-	sessions int
-	lastSeen time.Time
+	mu             sync.Mutex
+	routes         map[string]route       // facade name -> backend tool
+	owned          map[string][]string    // backend name -> facade names
+	refreshMu      map[string]*sync.Mutex // serializes refreshTools per backend
+	refreshedStart map[string]int         // backend name -> Starts count last refreshed
+	sessions       int
+	lastSeen       time.Time
 
 	progSeq  atomic.Int64
 	progress sync.Map // rewritten token -> progressTarget
@@ -74,8 +76,16 @@ func New(opts Options) *Daemon {
 	if opts.Version == "" {
 		opts.Version = "dev"
 	}
-	d := &Daemon{opts: opts, log: opts.Logger, routes: map[string]route{}, owned: map[string][]string{},
-		lastSeen: time.Now(), quit: make(chan struct{})}
+	d := &Daemon{
+		opts:           opts,
+		log:            opts.Logger,
+		routes:         map[string]route{},
+		owned:          map[string][]string{},
+		refreshMu:      map[string]*sync.Mutex{},
+		refreshedStart: map[string]int{},
+		lastSeen:       time.Now(),
+		quit:           make(chan struct{}),
+	}
 	d.server = mcp.NewServer(&mcp.Implementation{Name: "skyrim-gateway", Version: opts.Version}, &mcp.ServerOptions{
 		Instructions: "SkyrimTools facade over several backends; every tool description starts with its backend in " +
 			"brackets: [housecarl] MO2 load order, records, patches, Papyrus, BSA, NIF, Nexus; [ghidra] decompile " +
@@ -89,6 +99,7 @@ func New(opts Options) *Daemon {
 		b.OnProgress = d.forwardProgress
 		b.OnStarted = d.refreshTools
 		d.backends = append(d.backends, b)
+		d.refreshMu[s.Name] = &sync.Mutex{}
 		if tools := d.loadCache(s.Name); tools != nil {
 			d.setTools(b, tools)
 		}
@@ -123,7 +134,7 @@ func (d *Daemon) Discover(ctx context.Context, quick time.Duration) <-chan struc
 				d.log.Printf("discover %s: %v", b.Name, err)
 				return
 			}
-			d.refreshTools(b) // OnStarted does the same in the background; this one is waited for
+			d.refreshTools(b)
 		}(b, fast)
 	}
 	done := make(chan struct{})
@@ -132,8 +143,23 @@ func (d *Daemon) Discover(ctx context.Context, quick time.Duration) <-chan struc
 }
 
 // refreshTools runs after every backend start: it re-lists the tools and reconciles the facade (new tools appear,
-// vanished ones go) and the cache. This is what keeps a cached schema from going stale after a backend update.
+// vanished ones go) and the cache. Serialized per backend and deduplicated per start count so Discover and OnStarted
+// never race on ListTools or the cache file.
 func (d *Daemon) refreshTools(b *backend.Backend) {
+	rmu := d.refreshMu[b.Name]
+	if rmu != nil {
+		rmu.Lock()
+		defer rmu.Unlock()
+	}
+	starts := b.Snapshot().Starts
+	if starts > 0 {
+		d.mu.Lock()
+		done := d.refreshedStart[b.Name] == starts && len(d.owned[b.Name]) > 0
+		d.mu.Unlock()
+		if done {
+			return
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	tools, err := b.ListTools(ctx)
@@ -143,6 +169,11 @@ func (d *Daemon) refreshTools(b *backend.Backend) {
 	}
 	d.setTools(b, tools)
 	d.saveCache(b.Name, tools)
+	if s := b.Snapshot().Starts; s > 0 {
+		d.mu.Lock()
+		d.refreshedStart[b.Name] = s
+		d.mu.Unlock()
+	}
 }
 
 func (d *Daemon) facadeName(b *backend.Backend, name string) string {
@@ -327,16 +358,30 @@ func (d *Daemon) saveCache(name string, tools []*mcp.Tool) {
 		return
 	}
 	p := d.cachePath(name)
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	dir := filepath.Dir(p)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return
 	}
 	data, err := json.MarshalIndent(cacheFile{Backend: name, Saved: time.Now().Format(time.RFC3339), Tools: tools}, "", " ")
 	if err != nil {
 		return
 	}
-	tmp := p + ".tmp"
-	if os.WriteFile(tmp, data, 0o644) == nil {
-		_ = os.Rename(tmp, p)
+	f, err := os.CreateTemp(dir, name+".*.tmp")
+	if err != nil {
+		return
+	}
+	tmp := f.Name()
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return
+	}
+	if err := os.Rename(tmp, p); err != nil {
+		_ = os.Remove(tmp)
 	}
 }
 

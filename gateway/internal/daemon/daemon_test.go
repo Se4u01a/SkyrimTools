@@ -367,6 +367,52 @@ func TestLocked(t *testing.T) {
 	}
 }
 
+// A cancelled Ensure does not mark the backend failed or count toward failure cooldown.
+func TestEnsureCancelledDoesNotPenalize(t *testing.T) {
+	b := backend.New(fakeSpec("f", "ok"), append(os.Environ(), "GW_FAKE=ok"), "t")
+	defer b.Stop()
+	for i := 0; i < 5; i++ {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		_, err := b.Ensure(ctx)
+		if e, ok := err.(*backend.Error); !ok || e.Code != "CANCELLED" {
+			t.Fatalf("iter %d: want CANCELLED, got %v", i, err)
+		}
+	}
+	if s := b.Snapshot(); s.State != backend.Stopped {
+		t.Fatalf("state after cancelled ensures: %s, want stopped", s.State)
+	}
+	// A normal call right after must succeed without cooldown.
+	res, err := b.Call(context.Background(), "fake_echo", json.RawMessage(`{"text":"ok"}`), nil)
+	if err != nil || text(res) != "echo:ok" {
+		t.Fatalf("call after cancelled ensures: %v %v", err, res)
+	}
+}
+
+// Concurrent refreshTools calls serialize cleanly and leave no stray temporary cache files.
+func TestConcurrentRefreshTools(t *testing.T) {
+	cache := t.TempDir()
+	env := append(os.Environ(), "GW_FAKE=ok")
+	d := New(Options{Specs: []backend.Spec{fakeSpec("f", "ok")}, Env: env, CacheDir: cache})
+	defer d.Shutdown()
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			d.refreshTools(d.backends[0])
+		}()
+	}
+	wg.Wait()
+	entries, err := os.ReadDir(filepath.Join(cache, "schemas"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "f.json" {
+		t.Fatalf("unexpected cache dir contents: %v", entries)
+	}
+}
+
 // Two backends offering the same tool name: the first keeps it, the second gets "<backend>_<name>".
 func TestNameCollision(t *testing.T) {
 	starts := filepath.Join(t.TempDir(), "starts.txt")
@@ -374,7 +420,6 @@ func TestNameCollision(t *testing.T) {
 	a, b := fakeSpec("a", "ok"), fakeSpec("b", "ok")
 	a.Prefix, a.Strip, b.Prefix, b.Strip = "", "", "", ""
 	d := New(Options{Specs: []backend.Spec{a, b}, Env: env})
-	ctx := context.Background()
 	d.refreshTools(d.backends[0])
 	d.refreshTools(d.backends[1])
 	defer d.Shutdown()
@@ -386,5 +431,4 @@ func TestNameCollision(t *testing.T) {
 	if r := d.routes["b_fake_echo"]; r.b == nil || r.b.Name != "b" || r.name != "fake_echo" {
 		t.Errorf("b_fake_echo routes to %+v", r)
 	}
-	_ = ctx
 }

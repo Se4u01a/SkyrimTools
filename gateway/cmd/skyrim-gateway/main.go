@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -185,7 +184,7 @@ func connectClient(name string) (*mcp.ClientSession, error) {
 	client := mcp.NewClient(&mcp.Implementation{Name: "skyrim-gateway-cli", Version: version}, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return client.Connect(ctx, &mcp.IOTransport{Reader: conn, Writer: conn.(net.Conn)}, nil)
+	return client.Connect(ctx, &mcp.IOTransport{Reader: conn, Writer: conn}, nil)
 }
 
 func callText(name, tool string, args map[string]any) (string, error) {

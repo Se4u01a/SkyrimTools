@@ -115,6 +115,10 @@ func (b *Backend) Ensure(ctx context.Context) (*mcp.ClientSession, error) {
 		b.mu.Unlock()
 		return nil, err
 	}
+	if ctx.Err() != nil {
+		b.mu.Unlock()
+		return nil, &Error{Code: "CANCELLED", Backend: b.Name, Message: "the start was cancelled"}
+	}
 	b.state = Starting
 	b.mu.Unlock()
 
@@ -135,6 +139,14 @@ func (b *Backend) Ensure(ctx context.Context) (*mcp.ClientSession, error) {
 	if err != nil {
 		if cmd.Process != nil {
 			_ = cmd.Process.Kill()
+		}
+		if ctx.Err() != nil {
+			b.mu.Lock()
+			if b.state == Starting {
+				b.state = Stopped
+			}
+			b.mu.Unlock()
+			return nil, &Error{Code: "CANCELLED", Backend: b.Name, Message: "the start was cancelled"}
 		}
 		text := strings.TrimSpace(errTail.String())
 		for _, m := range b.MissingMarkers {

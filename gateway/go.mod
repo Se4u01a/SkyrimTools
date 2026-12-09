@@ -4,7 +4,7 @@ go 1.26.11
 
 require (
 	github.com/Microsoft/go-winio v0.6.4
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	golang.org/x/sys v0.50.0
 )
 
