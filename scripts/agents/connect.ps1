@@ -4,9 +4,10 @@
 
 .DESCRIPTION
     SkyrimTools ships three stdio MCP servers behind .cmd launchers: housecarl (live MO2 load order), pyghidra-mcp
-    (headless Ghidra) and the optional skylink (SkyLink AI, the running game). .mcp.json in the repo root is the Claude Code form and uses ${CLAUDE_PLUGIN_ROOT}, which no other
-    client understands. This script prints the same two servers in the shape a given client expects, with this repo's
-    absolute paths, plus the file it belongs in.
+    (headless Ghidra) and the optional skylink (SkyLink AI, the running game), plus skyrim-gateway (a shared per-user
+    daemon fronting all three). .mcp.json in the repo root is the Claude Code form and uses ${CLAUDE_PLUGIN_ROOT},
+    which no other client understands. This script prints the servers in the shape a given client expects, with this
+    repo's absolute paths, plus the file it belongs in. Pass -Gateway to emit the single skyrim-gateway server instead.
 
     -LinkSkills instead creates one directory junction per skill in an agent's skills folder, so an edit here is live
     there. Real directories are never overwritten; -Force only replaces an existing junction.
@@ -15,6 +16,9 @@
 
 .PARAMETER Client
     claude, codex, vscode, cursor, windsurf, cline, gemini, opencode, or json (client-neutral mcpServers block).
+
+.PARAMETER Gateway
+    Emit a single skyrim-gateway server (scripts\run_gateway.cmd) instead of the three direct backend servers.
 
 .PARAMETER Portable
     Use %SKYRIM_TOOLS_REPO% instead of the absolute repo path (works only when the client starts the command through
@@ -40,6 +44,7 @@
 param(
     [ValidateSet('claude', 'codex', 'vscode', 'cursor', 'windsurf', 'cline', 'gemini', 'opencode', 'dsh', 'json')]
     [string]$Client = 'json',
+    [switch]$Gateway,
     [switch]$Portable,
     [switch]$LinkSkills,
     [string]$SkillsTarget,
@@ -49,13 +54,15 @@ param(
 $ErrorActionPreference = 'Stop'
 $Repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
+$gatewayPath = Join-Path $Repo 'scripts\run_gateway.cmd'
 $housecarl = Join-Path $Repo 'scripts\run_housecarl.cmd'
 $ghidra = Join-Path $Repo 'scripts\re\run_ghidra_mcp.cmd'
 $skylink = Join-Path $Repo 'scripts\run_skylink.cmd'
-foreach ($launcher in @($housecarl, $ghidra, $skylink)) {
+foreach ($launcher in @($gatewayPath, $housecarl, $ghidra, $skylink)) {
     if (-not (Test-Path -LiteralPath $launcher)) { throw "launcher missing: $launcher (incomplete checkout?)" }
 }
 if ($Portable) {
+    $gatewayPath = '%SKYRIM_TOOLS_REPO%\scripts\run_gateway.cmd'
     $housecarl = '%SKYRIM_TOOLS_REPO%\scripts\run_housecarl.cmd'
     $ghidra = '%SKYRIM_TOOLS_REPO%\scripts\re\run_ghidra_mcp.cmd'
     $skylink = '%SKYRIM_TOOLS_REPO%\scripts\run_skylink.cmd'
@@ -169,6 +176,7 @@ if ($LinkSkills) {
 }
 
 # ---------------------------------------------------------------- MCP config
+$gw = New-StdioServer $gatewayPath -WithType
 $hc = New-StdioServer $housecarl -WithType
 $gh = New-StdioServer $ghidra -WithType
 $sl = New-StdioServer $skylink -WithType
@@ -176,55 +184,81 @@ $sl = New-StdioServer $skylink -WithType
 Write-Section "MCP servers for $Client"
 Write-Host ('  config: ' + $configPaths[$Client]) -ForegroundColor DarkGray
 Write-Host '  launchers read the SKYRIM_* user variables themselves; no env block is needed.'
-Write-Host '  startup: houseCARL a few seconds, pyghidra-mcp 20-60 s (JVM) - raise the client timeout if it gives up.'
-Write-Host '  skylink is optional (setup.cmd -SkyLink): it starts without the game and answers only while Skyrim runs.'
+if ($Gateway) {
+    Write-Host '  skyrim-gateway fronts housecarl, pyghidra-mcp and skylink through one shared daemon (use gateway_status).'
+} else {
+    Write-Host '  startup: houseCARL a few seconds, pyghidra-mcp 20-60 s (JVM) - raise the client timeout if it gives up.'
+    Write-Host '  skylink is optional (setup.cmd -SkyLink): it starts without the game and answers only while Skyrim runs.'
+}
 
 switch ($Client) {
     'codex' {
-        $hcPath = $housecarl
-        $ghPath = $ghidra
-        $slPath = $skylink
         Write-Host ''
-        Write-Host @"
+        if ($Gateway) {
+            Write-Host @"
+[mcp_servers.skyrim-gateway]
+command = "cmd.exe"
+args = ["/c", '$gatewayPath']
+startup_timeout_sec = 120
+"@
+        } else {
+            Write-Host @"
 [mcp_servers.housecarl]
 command = "cmd.exe"
-args = ["/c", '$hcPath']
+args = ["/c", '$housecarl']
 startup_timeout_sec = 120
 
 [mcp_servers.pyghidra-mcp]
 command = "cmd.exe"
-args = ["/c", '$ghPath']
+args = ["/c", '$ghidra']
 startup_timeout_sec = 300
 
 [mcp_servers.skylink]
 command = "cmd.exe"
-args = ["/c", '$slPath']
+args = ["/c", '$skylink']
 startup_timeout_sec = 60
 "@
+        }
     }
     'opencode' {
-        Show-Json ([pscustomobject]@{
-                mcp = [pscustomobject]@{
-                    housecarl    = [pscustomobject]@{ type = 'local'; command = @('cmd.exe', '/c', $housecarl); enabled = $true }
-                    'pyghidra-mcp' = [pscustomobject]@{ type = 'local'; command = @('cmd.exe', '/c', $ghidra); enabled = $true }
-                    skylink      = [pscustomobject]@{ type = 'local'; command = @('cmd.exe', '/c', $skylink); enabled = $true }
-                }
-            })
+        if ($Gateway) {
+            Show-Json ([pscustomobject]@{ mcp = [pscustomobject]@{ 'skyrim-gateway' = [pscustomobject]@{ type = 'local'; command = @('cmd.exe', '/c', $gatewayPath); enabled = $true } } })
+        } else {
+            Show-Json ([pscustomobject]@{
+                    mcp = [pscustomobject]@{
+                        housecarl      = [pscustomobject]@{ type = 'local'; command = @('cmd.exe', '/c', $housecarl); enabled = $true }
+                        'pyghidra-mcp' = [pscustomobject]@{ type = 'local'; command = @('cmd.exe', '/c', $ghidra); enabled = $true }
+                        skylink        = [pscustomobject]@{ type = 'local'; command = @('cmd.exe', '/c', $skylink); enabled = $true }
+                    }
+                })
+        }
     }
     'vscode' {
-        Show-Json ([pscustomobject]@{ servers = [pscustomobject]@{ housecarl = $hc; 'pyghidra-mcp' = $gh; skylink = $sl } })
+        if ($Gateway) {
+            Show-Json ([pscustomobject]@{ servers = [pscustomobject]@{ 'skyrim-gateway' = $gw } })
+        } else {
+            Show-Json ([pscustomobject]@{ servers = [pscustomobject]@{ housecarl = $hc; 'pyghidra-mcp' = $gh; skylink = $sl } })
+        }
     }
     { $_ -in @('cursor', 'windsurf', 'cline', 'gemini', 'json') } {
-        $plainHc = New-StdioServer $housecarl
-        $plainGh = New-StdioServer $ghidra
-        $plainSl = New-StdioServer $skylink
-        Show-Json ([pscustomobject]@{ mcpServers = [pscustomobject]@{ housecarl = $plainHc; 'pyghidra-mcp' = $plainGh; skylink = $plainSl } })
+        if ($Gateway) {
+            Show-Json ([pscustomobject]@{ mcpServers = [pscustomobject]@{ 'skyrim-gateway' = (New-StdioServer $gatewayPath) } })
+        } else {
+            $plainHc = New-StdioServer $housecarl
+            $plainGh = New-StdioServer $ghidra
+            $plainSl = New-StdioServer $skylink
+            Show-Json ([pscustomobject]@{ mcpServers = [pscustomobject]@{ housecarl = $plainHc; 'pyghidra-mcp' = $plainGh; skylink = $plainSl } })
+        }
     }
     'claude' {
-        Show-Json ([pscustomobject]@{ mcpServers = [pscustomobject]@{ housecarl = $hc; 'pyghidra-mcp' = $gh; skylink = $sl } })
+        if ($Gateway) {
+            Show-Json ([pscustomobject]@{ mcpServers = [pscustomobject]@{ 'skyrim-gateway' = $gw } })
+        } else {
+            Show-Json ([pscustomobject]@{ mcpServers = [pscustomobject]@{ housecarl = $hc; 'pyghidra-mcp' = $gh; skylink = $sl } })
+        }
         Write-Host ''
         Write-Host '  Normally nothing to paste: setup.cmd registered the plugin. By hand:' -ForegroundColor DarkGray
-        Write-Host ('  claude mcp add --transport stdio housecarl -- cmd.exe /c "' + $housecarl + '"')
+        Write-Host ('  claude mcp add --transport stdio skyrim-gateway -- cmd.exe /c "' + $gatewayPath + '"')
     }
     'dsh' {
         Write-Host ''

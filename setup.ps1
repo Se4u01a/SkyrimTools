@@ -12,7 +12,7 @@
       2c. По желанию (-SkyLink): SkyLink AI — MCP-мост к запущенной игре. Сервер кладётся в папку установки,
           SKSE-плагин — в НОВУЮ папку мода MO2 "SkyLink AI" (включить её в MO2 нужно самому).
       3. По желанию (-Ghidra): рабочая папка для реверса — JDK 25, Ghidra 12.2, Python venv с pyghidra-mcp,
-         копия SkyrimSE.exe для анализа. Около 2 ГБ на диске.
+         типы CommonLibSSE (.gdt, Skyrim RE Toolkit), копия SkyrimSE.exe для анализа. Около 2 ГБ на диске.
       4. Пользовательские переменные окружения SKYRIM_* (их читают лаунчеры, скрипты и скиллы).
       5. Регистрация плагина в %USERPROFILE%\.claude\settings.json (до правки делается .bak).
     Повторный запуск безопасен: уже установленное пропускается, это же и обновление.
@@ -28,7 +28,7 @@
     заданные свои пути (HOUSECARL_EXE, SKYRIM_RE_DIR) игнорируются и всё ставится сюда.
 
 .PARAMETER HousecarlVersion
-    Тег релиза houseCARL (по умолчанию v2.2.0) или latest.
+    Тег релиза houseCARL (по умолчанию v2.2.3) или latest.
 
 .PARAMETER HousecarlFromSource
     Собрать houseCARL из исходников того же тега с фиксом относительного gamePath (нужен .NET SDK 10, ставится
@@ -61,7 +61,7 @@ param(
     [switch]$Ghidra,
     [switch]$NoGhidra,
     [string]$InstallDir,
-    [string]$HousecarlVersion = 'v2.2.0',
+    [string]$HousecarlVersion = 'v2.2.3',
     [switch]$HousecarlFromSource,
     [switch]$Yes,
     [switch]$FilesOnly,
@@ -93,9 +93,15 @@ $Pins = @{
     PapyrusUrl = 'https://github.com/russo-2025/papyrus-compiler/releases/download/2026.03.15/papyrus-compiler-windows.zip'
     PapyrusSha = '67b44c77d00a5cda986bec6af5c228a56abe6ec1fadcb4cfea5c858e6941140e'
     # SkyLink AI (MIT для MCP, GPL-3.0-or-later для SKSE DLL), SHA-256 из digest релиза.
-    SkyLinkTag = 'v1.5.0'
-    SkyLinkUrl = 'https://github.com/jarvann/SkryimMCM/releases/download/v1.5.0/SkyLinkAI-v1.5.0.zip'
-    SkyLinkSha = '8b2d9a2f079b58ad1bc4dbff7677a5546d884aa0e778d6d070132a5c65519ded'
+    SkyLinkTag = 'v1.7.0'
+    SkyLinkUrl = 'https://github.com/jarvann/SkryimMCM/releases/download/v1.7.0/SkyLinkAI-v1.7.0.zip'
+    SkyLinkSha = '46c0c773c53328b73bb694a51e58bc19ecf0bb9e6d1dfd9eb88c52d829cf718f'
+    # Skyrim RE Toolkit GDT (MIT), github.com/ByteBard97/skyrim-re-toolkit, типы CommonLibSSE для Ghidra.
+    GdtBaseUrl = 'https://github.com/ByteBard97/skyrim-re-toolkit/releases/download/gdt-2026-08-29'
+    GdtSeFile  = 'CommonLibSSE_SE_b93280e.gdt'
+    GdtSeSha   = 'a91554bd821c558389d1f2dd66d4359d0d3a7a04d2518d10c74d1c0161571c7c'
+    GdtAeFile  = 'CommonLibSSE_AE_b93280e.gdt'
+    GdtAeSha   = 'a2aaf7c92fffeccc323da7fb70938d474a9d3fdacab8046ce6f5bd9932ba16af'
 }
 $SkyLinkModName = 'SkyLink AI'
 $SkyLinkMarker = 'SkyrimTools-installed.txt'
@@ -249,7 +255,7 @@ function Read-Mo2Value([string]$Mo2, [string]$Key) {
     if ($value) { $value } else { $null }
 }
 
-# Портативные сборки пишут gamePath=..\ — релиз houseCARL 2.2.0 не разрешает такой путь от папки MO2.
+# Портативные сборки пишут gamePath=..\ — релиз houseCARL 2.2.3 не разрешает такой путь от папки MO2.
 function Test-Mo2Relative([string]$Mo2) {
     foreach ($key in 'gamePath', 'base_directory') {
         $v = Read-Mo2Value $Mo2 $key
@@ -718,6 +724,7 @@ else {
     $slTag = if (Test-Path -LiteralPath $slVersion) { (Get-Content -LiteralPath $slVersion -Raw).Trim() } else { '' }
     if ($slTag -eq $Pins.SkyLinkTag -and (Test-Path -LiteralPath $slAssembly, $slHost, $slLogic -PathType Leaf) -notcontains $false) { Ok "SkyLink AI $slTag уже скачан" }
     else {
+        Stop-GatewayForUpdate $gatewayExe
         $legacyServer = Get-Process -Name 'SkyrimMCP' -ErrorAction SilentlyContinue |
             Where-Object { $_.Path -eq (Join-Path $slServer 'SkyrimMCP.exe') }
         $runningServer = if (Test-Path -LiteralPath $slAssembly) {
@@ -730,7 +737,9 @@ else {
         $zip = Get-File $Pins.SkyLinkUrl $Pins.SkyLinkSha "SkyLink AI $($Pins.SkyLinkTag)"
         $unpacked = Join-Path (Split-Path $zip) 'skylink'
         Expand-Zip $zip $unpacked
-        $srcPlugins = Join-Path $unpacked 'SKSE\Plugins'
+        # Начиная с v1.7.0 релиз упакован как FOMOD (00 Core\SKSE\Plugins).
+        $srcPlugins = Join-Path $unpacked '00 Core\SKSE\Plugins'
+        if (-not (Test-Path -LiteralPath $srcPlugins)) { $srcPlugins = Join-Path $unpacked 'SKSE\Plugins' }
         $srcServer = Join-Path $srcPlugins 'SkyLinkAI_Server'
         $srcHost = Join-Path $srcPlugins 'SkyrimMCPPlugin.dll'
         $srcLogic = Join-Path $srcPlugins 'SkyLinkAI'
@@ -743,6 +752,8 @@ else {
         Copy-Item -LiteralPath $srcServer -Destination $slServer -Recurse -Force
         Copy-Item -LiteralPath $srcHost, $srcLogic -Destination $slPlugins -Recurse -Force
         Set-Content -LiteralPath $slVersion -Value $Pins.SkyLinkTag -Encoding ASCII
+        $slSchemaCache = Join-Path $InstallDir 'gateway\schemas\skylink.json'
+        if (Test-Path -LiteralPath $slSchemaCache -PathType Leaf) { Remove-Item -LiteralPath $slSchemaCache -Force }
         Ok "SkyLink AI $($Pins.SkyLinkTag) -> $SkyLinkDir"
     }
     # SKSE-плагин — только в НОВУЮ папку мода (или в нашу же, помеченную маркером); чужую не трогаем.
@@ -769,7 +780,7 @@ else {
 
 if ($WantGhidra) {
     Step "3. Набор для реверса -> $ReDir"
-    foreach ($d in '', 'projects', 'bins\skyrim') { New-Item -ItemType Directory -Force (Join-Path $ReDir $d) | Out-Null }
+    foreach ($d in '', 'projects', 'bins\skyrim', 'gdt') { New-Item -ItemType Directory -Force (Join-Path $ReDir $d) | Out-Null }
 
     $jdkJava = Join-Path $ReDir "$($Pins.JdkDir)\bin\java.exe"
     $jdkSelection = Join-Path $ReDir 'jdk-current.txt'
@@ -816,6 +827,17 @@ if ($WantGhidra) {
         }
         elseif ($text -match 'symbol_path = Path\(path\)') { Ok 'ghidrecomp: set_pdb уже исправлен' }
         else { Warn 'ghidrecomp: не узнал set_pdb, патч не применён (анализ с .pdb может падать)' }
+    }
+
+    $gdtIsAe = [bool]($gameVersion -and $gameVersion.StartsWith('1.6.'))
+    $gdtFile = if ($gdtIsAe) { $Pins.GdtAeFile } else { $Pins.GdtSeFile }
+    $gdtSha  = if ($gdtIsAe) { $Pins.GdtAeSha } else { $Pins.GdtSeSha }
+    $gdtDest = Join-Path $ReDir "gdt\$gdtFile"
+    if (Test-Path -LiteralPath $gdtDest -PathType Leaf) { Ok "типы CommonLibSSE ($gdtFile) уже есть" }
+    else {
+        $gdtDl = Get-File "$($Pins.GdtBaseUrl)/$gdtFile" $gdtSha "Skyrim RE Toolkit ($gdtFile)"
+        Copy-Item -LiteralPath $gdtDl -Destination $gdtDest -Force
+        Ok "типы CommonLibSSE -> $gdtDest"
     }
 
     $exeCopy = Join-Path $ReDir 'bins\skyrim\SkyrimSE.exe'

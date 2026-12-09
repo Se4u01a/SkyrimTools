@@ -206,8 +206,10 @@ if (-not (Test-Path -LiteralPath $re)) {
     if ((Test-Path -LiteralPath $venv) -and $jdk -gt 0 -and $ghidra -gt 0) {
         Add-Result 'RE workspace' 'OK' "$re (venv, JDK, Ghidra)"
         if (Test-Path -LiteralPath $exe) { Add-Result 'SkyrimSE.exe copy' 'OK' $exe } else { Add-Result 'SkyrimSE.exe copy' 'WARN' "missing: $exe" 'setup.cmd -Ghidra copies it for analysis.' }
-        $gdt = Join-Path $re 'gdt\CommonLibSSE_SE_b93280e.gdt'
-        if (Test-Path -LiteralPath $gdt) { Add-Result 'Skyrim RE Toolkit (GDT)' 'OK' $gdt }
+        $gdtDir = Join-Path $re 'gdt'
+        $gdt = Get-ChildItem -LiteralPath $gdtDir -Filter 'CommonLibSSE_SE_*.gdt' -File -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $gdt) { $gdt = Get-ChildItem -LiteralPath $gdtDir -Filter 'CommonLibSSE_*.gdt' -File -ErrorAction SilentlyContinue | Select-Object -First 1 }
+        if ($gdt) { Add-Result 'Skyrim RE Toolkit (GDT)' 'OK' $gdt.FullName }
         $bgs = Join-Path $re 'BethesdaGhidraScripts\run.py'
         if (Test-Path -LiteralPath $bgs) { Add-Result 'BethesdaGhidraScripts' 'OK' (Split-Path -Parent $bgs) }
     } else {
@@ -264,7 +266,7 @@ if ($python) {
 }
 
 # ---------------------------------------------------------------- MCP launchers, skills, data
-foreach ($launcher in @('scripts\run_housecarl.cmd', 'scripts\re\run_ghidra_mcp.cmd', 'scripts\run_sage_havok.cmd')) {
+foreach ($launcher in @('scripts\run_gateway.cmd', 'scripts\run_housecarl.cmd', 'scripts\re\run_ghidra_mcp.cmd', 'scripts\run_skylink.cmd', 'scripts\run_sage_havok.cmd')) {
     $path = Join-Path $Repo $launcher
     if (Test-Path -LiteralPath $path) { Add-Result $launcher 'OK' $path } else { Add-Result $launcher 'FAIL' "missing: $path" 'git pull (the launchers are part of the repo).' }
 }

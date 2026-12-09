@@ -691,7 +691,7 @@ def user_env():
                     name, val, _ = winreg.EnumValue(k, i)
                 except OSError:
                     break
-                if name.upper().startswith(("SKYRIM_", "HOUSECARL_")):
+                if name.upper().startswith(("SKYRIM_", "HOUSECARL_")) and not any(k.upper() == name.upper() for k in env):
                     env[name] = os.path.expandvars(val)
                 i += 1
     except ImportError:
@@ -842,7 +842,7 @@ HOUSECARL_ARGUMENTS = {
     "housecarl_bsa_extract": "archive out_path under",
     "housecarl_check": "plugins exclude formids",
     "housecarl_compile_script": "script import_dirs out_path",
-    "housecarl_compact_plugin": "source esl",
+    "housecarl_esl_flag": "source esl",
     "housecarl_create": "records",
     "housecarl_decompile_script": "paths under provider exclude out_path",
     "housecarl_forward": "formids source into",

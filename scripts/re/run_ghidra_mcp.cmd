@@ -27,10 +27,11 @@ if not defined JAVA_HOME goto missing
 if not defined GHIDRA_INSTALL_DIR goto missing
 if not exist "%RE%projects" mkdir "%RE%projects"
 set "PATH=%JAVA_HOME%\bin;%PATH%"
+set "GDT_FILE="
+for %%G in ("%RE%gdt\CommonLibSSE_SE_*.gdt") do if not defined GDT_FILE set "GDT_FILE=%%~fG"
+if not defined GDT_FILE for %%G in ("%RE%gdt\CommonLibSSE_*.gdt") do if not defined GDT_FILE set "GDT_FILE=%%~fG"
 set "GDT_ARGS="
-if exist "%RE%gdt\CommonLibSSE_SE_b93280e.gdt" (
-    set GDT_ARGS=--gdt "%RE%gdt\CommonLibSSE_SE_b93280e.gdt"
-)
+if defined GDT_FILE set GDT_ARGS=--gdt "%GDT_FILE%"
 cd /d "%RE%"
 "%RE%venv\Scripts\pyghidra-mcp.exe" %GDT_ARGS% --project-path "%RE%projects" --project-name skyrim %*
 exit /b %errorlevel%
