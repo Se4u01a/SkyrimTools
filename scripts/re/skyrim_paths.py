@@ -2,6 +2,7 @@
 
   SKYRIM_TOOLS_HOME   install root of the heavy parts      (default %LOCALAPPDATA%\\SkyrimTools)
   SKYRIM_RE_DIR       RE workspace: Ghidra, JDK, venv, projects, bins   (default %SKYRIM_TOOLS_HOME%\\re or repo root re\\)
+  SKYRIM_IDA_DB_DIR   reversed IDA database folder (SkyrimSE.exe.i64, REL_ID_Offset_data; default %SKYRIM_RE_DIR%\\ida)
   SKYRIM_MO2_DIR      MO2 instance folder, the one with ModOrganizer.ini
   SKYRIM_GAME_DIR     game folder (SkyrimSE.exe)
   SKYRIM_ADDRLIB_BIN  Address Library .bin, when it is not found under the MO2 mods or the game's Data
@@ -23,6 +24,11 @@ if not RE_DIR or not os.path.isdir(RE_DIR):
 MO2_DIR = os.environ.get("SKYRIM_MO2_DIR", "")
 GAME_DIR = os.environ.get("SKYRIM_GAME_DIR", "")
 SKYRIM_EXE = os.path.join(RE_DIR, "bins", "skyrim", "SkyrimSE.exe")
+IDA_DB_DIR = os.environ.get("SKYRIM_IDA_DB_DIR", "")
+if not IDA_DB_DIR or not os.path.isdir(IDA_DB_DIR):
+    IDA_DB_DIR = os.path.join(RE_DIR, "ida")
+SKYRIM_IDB = os.path.join(IDA_DB_DIR, "SkyrimSE.exe.i64")
+REL_ID_DATA_DIR = os.path.join(IDA_DB_DIR, "REL_ID_Offset_data")
 
 
 def address_library_bin(name="version-1-5-97-0.bin"):

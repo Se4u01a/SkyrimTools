@@ -264,6 +264,25 @@ if ($LASTEXITCODE -eq 0) {
     Add-Result 'DevBench' 'SKIP' 'not installed (optional: live game MCP/REST bridge)' 'setup.cmd -DevBench'
 }
 
+# ---------------------------------------------------------------- IDA Pro MCP (optional, headless idalib)
+$idaMcpPath = & (Join-Path $Repo 'scripts\re\run_ida_mcp.cmd') --check-install $home_ (Get-SkyrimVar 'IDA_MCP_EXE')
+if ($LASTEXITCODE -eq 0) {
+    $idaUsr = if ($env:IDAUSR) { $env:IDAUSR } else { Join-Path $env:APPDATA 'Hex-Rays\IDA Pro' }
+    $idaCfg = Join-Path $idaUsr 'ida-config.json'
+    $idaDb = Get-SkyrimVar 'SKYRIM_IDA_DB_DIR'
+    if (-not $idaDb -or -not (Test-Path -LiteralPath $idaDb)) { $idaDb = Join-Path $re 'ida' }
+    $hasIdb = Test-Path -LiteralPath (Join-Path $idaDb 'SkyrimSE.exe.i64') -PathType Leaf
+    $hasRel = Test-Path -LiteralPath (Join-Path $idaDb 'REL_ID_Offset_data') -PathType Container
+    $dbNote = if ($hasIdb) { "DB $idaDb (i64=True, REL_ID_Offset_data=$hasRel)" } else { "no SkyrimSE.exe.i64 in $idaDb" }
+    if (Test-Path -LiteralPath $idaCfg -PathType Leaf) {
+        Add-Result 'IDA Pro MCP' 'OK' "idalib-mcp $idaMcpPath; activated; $dbNote"
+    } else {
+        Add-Result 'IDA Pro MCP' 'WARN' "idalib-mcp $idaMcpPath, but ida-config.json missing ($idaCfg); $dbNote" 'setup.cmd -Ida'
+    }
+} else {
+    Add-Result 'IDA Pro MCP' 'SKIP' 'not installed (optional: requires licensed IDA Pro 9+)' 'setup.cmd -Ida'
+}
+
 # ---------------------------------------------------------------- Havok and Behavior tools
 $sage = Join-Path $Repo 'tools\SageHavokEditor\SageHavokEditor.exe'
 if (Test-Path -LiteralPath $sage) {
@@ -284,7 +303,7 @@ if ($python) {
 }
 
 # ---------------------------------------------------------------- MCP launchers, skills, data
-foreach ($launcher in @('scripts\run_gateway.cmd', 'scripts\run_housecarl.cmd', 'scripts\re\run_ghidra_mcp.cmd', 'scripts\run_skylink.cmd', 'scripts\run_devbench.cmd', 'scripts\run_sage_havok.cmd')) {
+foreach ($launcher in @('scripts\run_gateway.cmd', 'scripts\run_housecarl.cmd', 'scripts\re\run_ghidra_mcp.cmd', 'scripts\re\run_ida_mcp.cmd', 'scripts\run_skylink.cmd', 'scripts\run_devbench.cmd', 'scripts\run_sage_havok.cmd')) {
     $path = Join-Path $Repo $launcher
     if (Test-Path -LiteralPath $path) { Add-Result $launcher 'OK' $path } else { Add-Result $launcher 'FAIL' "missing: $path" 'git pull (the launchers are part of the repo).' }
 }

@@ -88,10 +88,10 @@ func New(opts Options) *Daemon {
 	}
 	d.server = mcp.NewServer(&mcp.Implementation{Name: "skyrim-gateway", Version: opts.Version}, &mcp.ServerOptions{
 		Instructions: "SkyrimTools facade over several backends; every tool description starts with its backend in " +
-			"brackets: [housecarl] MO2 load order, records, patches, Papyrus, BSA, NIF, Nexus; [ghidra] decompile " +
+			"brackets: [housecarl] MO2 load order, records, patches, Papyrus, BSA, NIF, Nexus; [ghidra] and [ida] decompile " +
 			"SkyrimSE.exe and DLLs; [skylink] and [devbench] the RUNNING game (read freely, change it only when the " +
 			"user asks). gateway_status shows which backends are installed, running or missing and how to install " +
-			"them; a backend starts on its first call, so the first call to Ghidra can take a minute.",
+			"them; a backend starts on its first call, so the first call to Ghidra or IDA can take a minute.",
 	})
 	d.addGatewayTools()
 	for _, s := range opts.Specs {

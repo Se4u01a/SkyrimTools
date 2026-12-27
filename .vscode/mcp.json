@@ -10,6 +10,11 @@
       "command": "cmd.exe",
       "args": ["/c", "${workspaceFolder}\\scripts\\re\\run_ghidra_mcp.cmd"]
     },
+    "ida": {
+      "type": "stdio",
+      "command": "cmd.exe",
+      "args": ["/c", "${workspaceFolder}\\scripts\\re\\run_ida_mcp.cmd"]
+    },
     "skylink": {
       "type": "stdio",
       "command": "cmd.exe",

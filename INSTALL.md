@@ -5,11 +5,12 @@ MCP-серверы. С Claude Code он работает как плагин и 
 и серверы те же для любого агента (Codex, VS Code/Copilot, Cursor, Windsurf, Cline, Gemini CLI, opencode) — см.
 раздел «Другие агенты» ниже и [AGENTS.md](AGENTS.md).
 
-Четыре MCP-сервера (третий и четвёртый — по желанию):
+Пять MCP-серверов (опциональные: `ida`, `skylink`, `devbench`):
 
 - **houseCARL** читает и пишет load order живого экземпляра MO2: записи плагинов, конфликты, патчи в новый ESP,
   (де)компиляция Papyrus, BSA, NIF, поиск на Nexus.
 - **pyghidra-mcp** — Ghidra без интерфейса, для декомпиляции SkyrimSE.exe и чужих SKSE-DLL. Ставится по желанию.
+- **ida** — headless IDA Pro 9+ через `idalib-mcp` для заревершенной базы `SkyrimSE.exe.i64` и DLL. Ставится отдельно (`-Ida`), нужна лицензионная IDA Pro 9+.
 - **skylink** — мост к **запущенной** игре через SkyLink AI. Ставится отдельно (`-SkyLink`), без него набор работает как раньше.
 - **devbench** — локальный MCP/REST-мост к **запущенной** игре (DevBench + `devbench-bridge.exe`). Ставится отдельно (`-DevBench`).
 
@@ -57,6 +58,7 @@ setup.cmd -HousecarlFromSource              собрать houseCARL из исх
 setup.cmd -NoPapyrus                        не ставить компилятор Papyrus (тогда нужен Creation Kit)
 setup.cmd -SkyLink                          поставить SkyLink AI: сервер и две DLL плагина в папку мода MO2
 setup.cmd -DevBench                         поставить DevBench: devbench-bridge.exe вне VFS и SKSE-плагин в новый мод MO2
+setup.cmd -Ida [-IdaDir "..."]              поставить idalib-mcp и активировать idalib (нужна IDA Pro 9+)
 setup.cmd -Yes                              без вопросов, всё по умолчанию
 setup.cmd -Uninstall                        убрать плагин и переменные (папку установки — после вопроса)
 ```
@@ -105,6 +107,7 @@ setup.cmd -Uninstall                        убрать плагин и пер�
 | SkyLink AI, SKSE-плагин (только `-SkyLink`) | новая папка мода MO2 `SkyLink AI` — включить её в MO2 нужно самому |
 | DevBench, `devbench-bridge.exe` (только `-DevBench`, SHA-256 проверяется) | `%LOCALAPPDATA%\SkyrimTools\devbench` (вне VFS MO2) |
 | DevBench, SKSE-плагин и записи (только `-DevBench`) | новая папка мода MO2 `DevBench` — включить её в MO2 нужно самому |
+| IDA Pro MCP (`idalib-mcp`, только `-Ida`, нужна IDA Pro 9+) | `%LOCALAPPDATA%\SkyrimTools\ida-mcp\venv` + `%APPDATA%\Hex-Rays\IDA Pro\ida-config.json`; база `SkyrimSE.exe.i64` и `REL_ID_Offset_data` — в `re\ida` (`SKYRIM_IDA_DB_DIR`) |
 
 Мод `SkyLink AI` установщик кладёт выключенным: включи его в левой панели MO2 (F5 — обновить список) и запускай игру через SKSE.
 

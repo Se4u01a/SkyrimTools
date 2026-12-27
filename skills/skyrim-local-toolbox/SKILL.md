@@ -47,6 +47,7 @@ projects) exists only on the author's machine. On another machine check that the
 |---|---|---|
 | `housecarl` | load order, records read/write, conflicts, Papyrus (de)compile, BSA, NIF, Nexus, SKSE layer | `scripts\run_housecarl.cmd` -> `%HOUSECARL_EXE%`, else repo build in `houseCARL\` or release in `%SKYRIM_TOOLS_HOME%\housecarl\server`; settings in `%HOUSECARL_DATA_DIR%` (default `%SKYRIM_TOOLS_HOME%\housecarl-data`); instance = `%SKYRIM_MO2_DIR%` or the one saved with `housecarl_set_mo2_instance`. On portable MO2 instances (`gamePath=..\`), `setup.cmd` builds the tagged release from source with the relative-path fix into `%SKYRIM_TOOLS_HOME%\housecarl\server` |
 | `pyghidra-mcp` | Ghidra decompile / disassemble / xrefs | `scripts\re\run_ghidra_mcp.cmd` + workspace `%SKYRIM_RE_DIR%` (`%SKYRIM_TOOLS_REPO%\re`, contains Ghidra 12.2 in `ghidra_12.2_PUBLIC` + CommonLibSSE GDT type archives) — see `skyrim-reverse-engineering` |
+| `ida` | headless IDA Pro 9+ (`idalib-mcp`): Hex-Rays decompile, structs, types, xrefs on `SkyrimSE.exe.i64` | `scripts\re\run_ida_mcp.cmd` (`setup.cmd -Ida`, prefix `ida_` in `skyrim-gateway`; DB in `%SKYRIM_IDA_DB_DIR%` / `re\ida\`) — see `skyrim-reverse-engineering/references/ida-pro-mcp.md` |
 | `skylink` | the RUNNING game: player, inventory, quests, NPCs, Papyrus calls, console (SkyLink AI) | `scripts\run_skylink.cmd` launches `skylink\server\SkyrimMCP.dll` under `%SKYRIM_TOOLS_HOME%` with .NET 10 (`setup.cmd -SkyLink`). Enable the `SkyLink AI` mod in MO2 for live tools. See `skyrim-live-game`. |
 | `devbench` | the RUNNING game: off-thread health, inspect (18 kinds), Scaleform `gfx`, SEH-guarded memory, console capture, Papyrus VM call, profiling, `capture`/`record`/`scenario` (DevBench) | `scripts\run_devbench.cmd` launches `%SKYRIM_TOOLS_HOME%\devbench\devbench-bridge.exe` (`setup.cmd -DevBench`, prefix `devbench_` in `skyrim-gateway`). Enable the `DevBench` mod in MO2. See `skyrim-live-game`. |
 
@@ -71,7 +72,7 @@ say so when a step cannot be done exactly.
 - `esp\espscan.py`, `esp\pexdis.py`, `esp\plugin_check.py`, `esp\mod_verify.py` — raw plugin reads, `.pex` disassembly, offline active load-order preflight (masters, slots, TES4 1.71), and 55-rule CodeHair package verification. `esp\espdiff.py diff OLD NEW | summary PLUGIN...` — record-level diff of two plugins.
 - `live\devbench.py` — stdlib loopback REST client for DevBench (`health --alive`, `inspect`, `memory`, `log`, `events`, `console --write`, `call`, `snapshot`/`diff`).
 - `save\ess_scan.py list|info|plugins|search|strings|forms ...` — read a `.ess` (SE/AE, header, plugin table, strings, FormIDs); `save\cosave_info.py COSAVE.skse [--chunks]` — SKSE co-save v1 plugin-block structure & diagnostics to JSON. Both read-only.
-- `re\*.py` — addrlib, thread_stacks, pdbsym, disasm_at, vtable_slot, calls_in, find_vcall, swf_as2, decomp,
+- `re\*.py` — addrlib, se2ae (SE 1.5.97 <-> AE 1.6.x ID/offset/diff lookup via `REL_ID_Offset_data`), thread_stacks, pdbsym, disasm_at, vtable_slot, calls_in, find_vcall, swf_as2, decomp,
   mcp_call, build_id_names: see `skyrim-reverse-engineering`.
 - `misc\merge_ini.py DIST DEPLOYED` — add the keys of a shipped ini missing from the deployed one, every existing value
   and line kept (the user tunes values in game; see `skyrim-modding-practices`).

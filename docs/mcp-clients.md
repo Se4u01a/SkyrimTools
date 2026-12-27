@@ -22,6 +22,7 @@ can and fails with a readable message:
 |---|---|---|
 | `housecarl` | `<REPO>\scripts\run_housecarl.cmd` | `%HOUSECARL_EXE%` (default `%SKYRIM_TOOLS_HOME%\housecarl\server\housecarl-mcp.exe`) and .NET Runtime 10 x64 |
 | `pyghidra-mcp` | `<REPO>\scripts\re\run_ghidra_mcp.cmd` | `%SKYRIM_RE_DIR%` with `venv\Scripts\pyghidra-mcp.exe`, `jdk-*`, `ghidra_*_PUBLIC` (`setup.cmd -Ghidra`) |
+| `ida` | `<REPO>\scripts\re\run_ida_mcp.cmd` | optional: licensed IDA Pro 9+ with `idalib`; `setup.cmd -Ida` installs `idalib-mcp` into `%SKYRIM_TOOLS_HOME%\ida-mcp\venv` and activates `idalib`. Set `IDA_MCP_EXE` to override; pass `--http` for HTTP mode. |
 | `skylink` | `<REPO>\scripts\run_skylink.cmd` | optional: `setup.cmd -SkyLink` installs `SkyrimMCP.dll` for .NET 10. Set `SKYLINK_EXE` to override the server path. Live tools require Skyrim running through SKSE with the `SkyLink AI` mod enabled. |
 | `devbench` | `<REPO>\scripts\run_devbench.cmd` | optional: `setup.cmd -DevBench` installs `devbench-bridge.exe` outside MO2's VFS and the `DevBench` SKSE mod. Set `DEVBENCH_BRIDGE_EXE` to override the bridge path and `DEVBENCH_GAME=vr` for Skyrim VR (default `se`). Live tools require Skyrim running through SKSE with `DevBench` enabled; direct HTTP MCP fallback is `http://127.0.0.1:8920/mcp` (8921 VR), which drops on every game restart. |
 

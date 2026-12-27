@@ -10,6 +10,7 @@ Skyrim modding toolkit for coding agents on Windows x64. Supports Mod Organizer 
 | CLI scripts | Inspect and diff plugins, preflight active load orders, verify mod packages (CodeHair 55 rules), preview archives, read saves/co-saves and session postmortems, inventory logging switches, compile/disassemble Papyrus, and query Nexus Mods. |
 | Agent skills | Look up Papyrus and Mutagen APIs, author SPID, KID, SkyPatcher and OAR configs, port SE->AE/VR, diagnose stuck quests, and troubleshoot SKSE mods. |
 | Ghidra (`-Ghidra`) | Analyze Skyrim and SKSE binaries through pyghidra-mcp. |
+| IDA Pro MCP (`-Ida`) | Analyze reversed `SkyrimSE.exe.i64` and DLLs headlessly through `idalib-mcp` (`ida_*` in gateway; requires IDA Pro 9+), plus `se2ae.py` SE↔AE lookups. |
 | SkyLink AI (`-SkyLink`) | Inspect the running game through SKSE with the `SkyLink AI` mod enabled in MO2. |
 | DevBench (`-DevBench`) | Inspect/profile/debug the running game through `devbench-bridge.exe` (`devbench_*` in gateway) or `scripts\live\devbench.py`. |
 

@@ -16,6 +16,8 @@
           (вне VFS MO2), SKSE-плагин и записи — в НОВУЮ папку мода MO2 "DevBench" (включить её в MO2 самому).
       3. По желанию (-Ghidra): рабочая папка для реверса — JDK 25, Ghidra 12.2, Python venv с pyghidra-mcp,
          типы CommonLibSSE (.gdt, Skyrim RE Toolkit), копия SkyrimSE.exe для анализа. Около 2 ГБ на диске.
+      3b. По желанию (-Ida): headless IDA Pro MCP (idalib-mcp) в %LOCALAPPDATA%\SkyrimTools\ida-mcp\venv
+          и активация idalib (требуется лицензионная IDA Pro 9+ с idalib).
       4. Пользовательские переменные окружения SKYRIM_* (их читают лаунчеры, скрипты и скиллы).
       5. Регистрация плагина в %USERPROFILE%\.claude\settings.json (до правки делается .bak).
     Повторный запуск безопасен: уже установленное пропускается, это же и обновление.
@@ -51,6 +53,16 @@
 .PARAMETER DevBenchVersion
     Тег релиза DevBench (по умолчанию v1.43.0) или latest.
 
+.PARAMETER Ida
+    Настроить headless IDA Pro MCP (idalib-mcp, github.com/mrexodia/ida-pro-mcp) и активировать idalib.
+    Требуется установленная лицензионная IDA Pro 9+.
+
+.PARAMETER IdaDir
+    Папка установки IDA Pro 9+ (содержит idalib.dll и idalib\python\py-activate-idalib.py).
+
+.PARAMETER IdaDbDir
+    Папка с заревершенной базой IDA (SkyrimSE.exe.i64 и REL_ID_Offset_data). По умолчанию <RE>\ida.
+
 .PARAMETER Yes
     Не задавать вопросов: брать значения по умолчанию и не ждать подтверждения.
 
@@ -79,6 +91,9 @@ param(
     [switch]$SkyLink,
     [switch]$DevBench,
     [string]$DevBenchVersion = 'v1.43.0',
+    [switch]$Ida,
+    [string]$IdaDir,
+    [string]$IdaDbDir,
     [switch]$Uninstall
 )
 
@@ -91,7 +106,7 @@ $MarketplaceName = 'skyrim-tools'
 $PluginId = 'skyrim-tools@skyrim-tools'
 $ClaudeDir = Join-Path $env:USERPROFILE '.claude'
 $SettingsPath = Join-Path $ClaudeDir 'settings.json'
-$EnvNames = 'SKYRIM_TOOLS_REPO', 'SKYRIM_TOOLS_HOME', 'SKYRIM_MO2_DIR', 'SKYRIM_GAME_DIR', 'SKYRIM_RE_DIR'
+$EnvNames = 'SKYRIM_TOOLS_REPO', 'SKYRIM_TOOLS_HOME', 'SKYRIM_MO2_DIR', 'SKYRIM_GAME_DIR', 'SKYRIM_RE_DIR', 'SKYRIM_IDA_DIR', 'SKYRIM_IDA_DB_DIR'
 
 # Проверенные версии: Ghidra 12.2 требует Java 25; pyghidra-mcp 0.3.0 проверен с ней.
 $Pins = @{
@@ -114,6 +129,9 @@ $Pins = @{
     GdtSeSha   = 'a91554bd821c558389d1f2dd66d4359d0d3a7a04d2518d10c74d1c0161571c7c'
     GdtAeFile  = 'CommonLibSSE_AE_b93280e.gdt'
     GdtAeSha   = 'a2aaf7c92fffeccc323da7fb70938d474a9d3fdacab8046ce6f5bd9932ba16af'
+    # ida-pro-mcp (MIT), github.com/mrexodia/ida-pro-mcp (idalib-mcp headless supervisor).
+    IdaMcpTag    = 'v2.0.0'
+    IdaMcpCommit = '127f4da7aaad8a5eceee98b28a82f7387d22cb4f'
 }
 $SkyLinkModName = 'SkyLink AI'
 $SkyLinkMarker = 'SkyrimTools-installed.txt'
@@ -341,6 +359,42 @@ function Find-GameDir([string]$Mo2) {
     }
     foreach ($c in $candidates) {
         if ($c -and (Test-Path -LiteralPath (Join-Path $c 'SkyrimSE.exe'))) { return $c.TrimEnd('\') }
+    }
+    $null
+}
+
+function Test-IdaDir([string]$Dir) {
+    if (-not $Dir -or -not (Test-Path -LiteralPath $Dir -PathType Container)) { return $false }
+    (Test-Path -LiteralPath (Join-Path $Dir 'idalib.dll') -PathType Leaf) -and
+    (Test-Path -LiteralPath (Join-Path $Dir 'idalib\python\py-activate-idalib.py') -PathType Leaf)
+}
+
+function Find-IdaDir([string]$Explicit) {
+    $candidates = @()
+    if ($Explicit) { $candidates += $Explicit }
+    $saved = Get-UserEnv 'SKYRIM_IDA_DIR'
+    if ($saved) { $candidates += $saved }
+    if ($env:IDADIR) { $candidates += $env:IDADIR }
+    $idaUsr = if ($env:IDAUSR) { $env:IDAUSR } else { Join-Path $env:APPDATA 'Hex-Rays\IDA Pro' }
+    $idaCfg = Join-Path $idaUsr 'ida-config.json'
+    if (Test-Path -LiteralPath $idaCfg -PathType Leaf) {
+        try {
+            $cfg = [IO.File]::ReadAllText($idaCfg) | ConvertFrom-Json
+            if ($cfg.Paths -and $cfg.Paths.'ida-install-dir') { $candidates += [string]$cfg.Paths.'ida-install-dir' }
+        }
+        catch { }
+    }
+    foreach ($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+        if ($root -and (Test-Path -LiteralPath $root)) {
+            foreach ($pat in 'IDA Professional 9*', 'IDA Pro 9*') {
+                Get-ChildItem -LiteralPath $root -Directory -Filter $pat -ErrorAction SilentlyContinue |
+                    Sort-Object Name -Descending |
+                    ForEach-Object { $candidates += $_.FullName }
+            }
+        }
+    }
+    foreach ($c in $candidates) {
+        if (Test-IdaDir $c) { return (Resolve-Path -LiteralPath $c).Path.TrimEnd('\') }
     }
     $null
 }
@@ -604,7 +658,12 @@ $InstallDir = [IO.Path]::GetFullPath($InstallDir)
 # Свои пути, заданные раньше (например, собранный из исходников houseCARL), уважаются, если -InstallDir не указан явно.
 $customHousecarl = if (-not $explicitInstallDir) { Get-UserEnv 'HOUSECARL_EXE' } else { $null }
 if ($customHousecarl -and -not (Test-Path -LiteralPath $customHousecarl)) { $customHousecarl = $null }
-$ReDir = if (-not $explicitInstallDir -and (Get-UserEnv 'SKYRIM_RE_DIR')) { Get-UserEnv 'SKYRIM_RE_DIR' } else { Join-Path $InstallDir 're' }
+$savedRe = if (-not $explicitInstallDir) { Get-UserEnv 'SKYRIM_RE_DIR' } else { $null }
+$repoRe = Join-Path $Repo 're'
+$ReDir = if ($savedRe -and (Test-Path -LiteralPath $savedRe)) { $savedRe }
+         elseif (-not $explicitInstallDir -and (Test-Path -LiteralPath $repoRe)) { $repoRe }
+         elseif ($savedRe) { $savedRe }
+         else { Join-Path $InstallDir 're' }
 
 # MO2
 if (-not $Mo2Dir) { $Mo2Dir = Get-UserEnv 'SKYRIM_MO2_DIR' }
@@ -669,6 +728,12 @@ if ($DevBench) {
 }
 else { Say '   DevBench:         не ставить (MCP/REST-мост к запущенной игре: setup.cmd -DevBench)' }
 Say ("   реверс (Ghidra):  " + $(if ($WantGhidra) { $ReDir } else { 'не ставить' }))
+$IdaMcpDir = Join-Path $InstallDir 'ida-mcp'
+$resolvedIda = if ($Ida) { Find-IdaDir $IdaDir } else { $null }
+if ($Ida) {
+    Say ("   IDA Pro MCP:      " + $($Pins.IdaMcpTag) + " -> $IdaMcpDir\venv (IDA: " + $(if ($resolvedIda) { $resolvedIda } else { 'не найдена — задай -IdaDir' }) + ")")
+}
+else { Say '   IDA Pro MCP:      не ставить (headless IDA Pro 9+: setup.cmd -Ida)' }
 if ($FilesOnly) { Say '   режим -FilesOnly: переменные окружения и settings.json не трогаю' }
 else {
     Say "   переменные:       $($EnvNames -join ', ') (пользовательские)"
@@ -991,6 +1056,87 @@ if ($WantGhidra) {
 }
 else { Step '3. Набор для реверса — пропущен (поставить потом: setup.cmd -Ghidra)' }
 
+# ================================================================ 3b. IDA Pro MCP (idalib-mcp)
+
+$IdaDbResolved = $null
+if ($IdaDbDir) {
+    if (Test-Path -LiteralPath $IdaDbDir -PathType Container) { $IdaDbResolved = (Resolve-Path -LiteralPath $IdaDbDir).Path.TrimEnd('\') }
+    else { Warn "папка базы IDA не найдена: $IdaDbDir" }
+}
+else {
+    $savedIdaDb = Get-UserEnv 'SKYRIM_IDA_DB_DIR'
+    $defaultIdaDb = Join-Path $ReDir 'ida'
+    if ($savedIdaDb -and (Test-Path -LiteralPath $savedIdaDb -PathType Container)) { $IdaDbResolved = $savedIdaDb.TrimEnd('\') }
+    elseif (Test-Path -LiteralPath (Join-Path $defaultIdaDb 'SkyrimSE.exe.i64') -PathType Leaf) { $IdaDbResolved = $defaultIdaDb }
+}
+
+if (-not $Ida) { Step '3b. IDA Pro MCP (idalib-mcp) — пропущен (поставить: setup.cmd -Ida)' }
+else {
+    Step '3b. IDA Pro MCP (idalib-mcp)'
+    $IdaDir = Find-IdaDir $IdaDir
+    if (-not $IdaDir) {
+        Fail 'IDA Pro 9+ с idalib не найдена. Укажи папку явно: setup.cmd -Ida -IdaDir "<папка IDA Pro 9+>"'
+    }
+    Ok "IDA Pro: $IdaDir"
+    $idaVenv = Join-Path $IdaMcpDir 'venv'
+    $idaVenvPy = Join-Path $idaVenv 'Scripts\python.exe'
+    $idaMcpExe = Join-Path $idaVenv 'Scripts\idalib-mcp.exe'
+    $idaVersionFile = Join-Path $IdaMcpDir 'VERSION'
+    $idaInstalled = if (Test-Path -LiteralPath $idaVersionFile -PathType Leaf) { (Get-Content -LiteralPath $idaVersionFile -Raw).Trim() } else { '' }
+    if (-not (Test-Path -LiteralPath $idaVenvPy -PathType Leaf)) {
+        $py = Find-Python
+        if (-not $py -or [version]$py.Version -lt [version]'3.11') {
+            Fail 'для ida-pro-mcp нужен Python 3.11-3.13 (py -3.13 / python.exe). Поставь Python 3.13 и повтори setup.cmd -Ida.'
+        }
+        Say "   создаю venv для idalib-mcp на Python $($py.Version) ..."
+        Ensure-DirLiteral $IdaMcpDir
+        $pyExe = $py.Exe; $pyArgs = $py.Args
+        Invoke-Native { & $pyExe @pyArgs -m venv $idaVenv }
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $idaVenvPy -PathType Leaf)) { Fail 'не удалось создать venv для ida-pro-mcp' }
+    }
+    if ($idaInstalled -eq $Pins.IdaMcpCommit -and (Test-Path -LiteralPath $idaMcpExe -PathType Leaf)) {
+        Ok "ida-pro-mcp $($Pins.IdaMcpTag) ($($Pins.IdaMcpCommit.Substring(0, 7))) уже установлен"
+    }
+    else {
+        $localSrc = $null
+        foreach ($cand in @((Join-Path $ReDir 'ida-pro-mcp'), (Join-Path $Repo 're\ida-pro-mcp'))) {
+            if (Test-Path -LiteralPath (Join-Path $cand 'pyproject.toml') -PathType Leaf) { $localSrc = $cand; break }
+        }
+        if ($localSrc) {
+            Say "   ставлю ida-pro-mcp из локальной копии $localSrc ..."
+            $installSrc = $localSrc
+        }
+        else {
+            $idaZip = Get-File "https://github.com/mrexodia/ida-pro-mcp/archive/$($Pins.IdaMcpCommit).zip" $null "ida-pro-mcp $($Pins.IdaMcpTag)" -NoHash
+            $idaUnpacked = Join-Path (Split-Path $idaZip) 'ida-pro-mcp'
+            Expand-Zip $idaZip $idaUnpacked
+            $installSrc = (Get-ChildItem -LiteralPath $idaUnpacked -Directory | Select-Object -First 1).FullName
+        }
+        Invoke-Native { & $idaVenvPy -m pip install --disable-pip-version-check -q $installSrc }
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $idaMcpExe -PathType Leaf)) {
+            Fail "не удалось установить ida-pro-mcp в $idaVenv"
+        }
+        Set-Content -LiteralPath $idaVersionFile -Value $Pins.IdaMcpCommit -Encoding ASCII
+        $idaSchemaCache = Join-Path $InstallDir 'gateway\schemas\ida.json'
+        if (Test-Path -LiteralPath $idaSchemaCache -PathType Leaf) { Remove-Item -LiteralPath $idaSchemaCache -Force }
+        Ok "ida-pro-mcp $($Pins.IdaMcpTag) -> $idaMcpExe"
+    }
+    $activate = Join-Path $IdaDir 'idalib\python\py-activate-idalib.py'
+    Invoke-Native { & $idaVenvPy $activate -d $IdaDir }
+    if ($LASTEXITCODE -ne 0) { Fail "py-activate-idalib.py завершился с ошибкой для $IdaDir" }
+    $verOut = Invoke-Native { & $idaVenvPy -c "import idapro; print(idapro.get_library_version())" 2>&1 }
+    if ($LASTEXITCODE -ne 0) { Fail "не удалось загрузить idalib через idapro: $verOut" }
+    Ok "idalib активирован: $verOut"
+    if ($IdaDbResolved) {
+        $hasIdb = Test-Path -LiteralPath (Join-Path $IdaDbResolved 'SkyrimSE.exe.i64') -PathType Leaf
+        $hasRel = Test-Path -LiteralPath (Join-Path $IdaDbResolved 'REL_ID_Offset_data') -PathType Container
+        Ok "база IDA: $IdaDbResolved (SkyrimSE.exe.i64=$hasIdb, REL_ID_Offset_data=$hasRel)"
+    }
+    else {
+        Warn "база SkyrimSE.exe.i64 не найдена (ожидается в $ReDir\ida или задай -IdaDbDir)"
+    }
+}
+
 # ================================================================ 4-5. переменные и регистрация
 
 if ($FilesOnly) { Step '4-5. Переменные и регистрация — пропущены (-FilesOnly)' }
@@ -1000,7 +1146,9 @@ else {
     Set-UserEnv 'SKYRIM_TOOLS_HOME' $InstallDir
     if ($Mo2Dir) { Set-UserEnv 'SKYRIM_MO2_DIR' $Mo2Dir }
     if ($GameDir) { Set-UserEnv 'SKYRIM_GAME_DIR' $GameDir }
-    if ($WantGhidra) { Set-UserEnv 'SKYRIM_RE_DIR' $ReDir }
+    if ($WantGhidra -or (Test-Path -LiteralPath (Join-Path $ReDir 'venv\Scripts\pyghidra-mcp.exe') -PathType Leaf)) { Set-UserEnv 'SKYRIM_RE_DIR' $ReDir }
+    if ($Ida -and $IdaDir) { Set-UserEnv 'SKYRIM_IDA_DIR' $IdaDir }
+    if ($IdaDbResolved) { Set-UserEnv 'SKYRIM_IDA_DB_DIR' $IdaDbResolved }
     foreach ($n in $EnvNames) { $v = Get-UserEnv $n; if ($v) { Ok "$n = $v" } }
 
     Step '5. Плагин Claude Code'
@@ -1018,6 +1166,7 @@ Say '   1. Полностью закрой и снова открой Claude Cod
 Say '   2. В Claude Code: /plugin — должен быть включён skyrim-tools; /mcp — сервер skyrim-gateway.'
 if ($SkyLink) { Say "   *  SkyLink AI: включи мод '$SkyLinkModName' в MO2, запусти игру через SKSE и проверь SkyLink через gateway_status." }
 if ($DevBench) { Say "   *  DevBench: включи мод '$DevBenchModName' в MO2, запусти игру через SKSE один раз (создаст runtime.json) и проверь через gateway_status." }
+if ($Ida) { Say '   *  IDA Pro MCP: проверь через gateway_status (сервер ida); открывай SkyrimSE.exe.i64 с run_auto_analysis=false.' }
 if (-not $Mo2Dir) { Say '   3. При первом обращении houseCARL спросит папку MO2 (с ModOrganizer.ini).' }
 if ($WantGhidra) {
     Say '   *  Ghidra: первый импорт SkyrimSE.exe анализируется десятки минут. Попроси Claude:'

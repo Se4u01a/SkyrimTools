@@ -74,6 +74,11 @@ func DefaultSpecs(repo string) []backend.Spec {
 			GameMarkers:    []string{"game not running", "devbench not reachable"},
 			Remedy:         "setup.cmd -DevBench, enable the 'DevBench' mod in MO2, start the game through SKSE once",
 			Description:    "DevBench: the RUNNING game (engine inspect, console, Papyrus, Scaleform, memory, profiling; read freely, change only when asked)"},
+		{Name: "ida", Prefix: "ida_", Command: launcher("re", "run_ida_mcp.cmd"),
+			IdleMinutes: 60, StartTimeoutS: 90,
+			MissingMarkers: []string{"IDA Pro MCP not found", "idalib is not activated"},
+			Remedy:         "setup.cmd -Ida (requires licensed IDA Pro 9+ with idalib)",
+			Description:    "headless IDA Pro (idalib-mcp): decompile, disassemble, xrefs, types, sigs on SkyrimSE.exe.i64 and DLLs"},
 	}
 }
 

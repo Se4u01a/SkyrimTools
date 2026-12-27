@@ -26,9 +26,11 @@ The scripts and the ID name table are in SkyrimTools (git, `%SKYRIM_TOOLS_REPO%`
 | `re\BethesdaGhidraScripts\` | optional, by hand: **BethesdaGhidraScripts** (doodlum / alandtse fork: Clang pipeline to import CommonLib / Address Library symbols into Ghidra) |
 | `re\skyrim-re-toolkit\` | **Skyrim RE Toolkit** framework repository (type generator, symbol archive, runtime inspection harnesses) |
 | `re\bins\skyrim\SkyrimSE.exe` | a copy of the 1.5.97 exe (the game folder's may change; analyse the copy) |
+| `re\ida\` | optional reversed IDA workspace (`%SKYRIM_IDA_DB_DIR%`): `SkyrimSE.exe.i64` (1.5.97), `SkyrimSE.exe`, `REL_ID_Offset_data\` (`offsets-*.txt`, `SE2AE*.txt`) |
 | `re\bins\<mod>\` | copies of DLLs (+ their .pdb) taken for analysis |
 | `re\projects\` | Ghidra projects (`skyrim.gpr` = the main one) and pyghidra-mcp's cache |
 | `SkyrimTools\scripts\re\run_ghidra_mcp.cmd` | starts pyghidra-mcp with that JDK / Ghidra, project `projects\skyrim.gpr`, and `--gdt` |
+| `SkyrimTools\scripts\re\run_ida_mcp.cmd` | starts headless IDA Pro MCP (`idalib-mcp`, optional, requires IDA Pro 9+; `setup.cmd -Ida`) |
 | `SkyrimTools\scripts\re\` | the scripts below (`skyrim_paths.py` = where the workspace is) |
 | `SkyrimTools\data\se_id_names.tsv` | REL::ID -> name, from every source we have (`build_id_names.py`) |
 
@@ -43,6 +45,9 @@ Python that has both), from `%SKYRIM_TOOLS_REPO%\scripts\re`; `python` below mea
   `version-1-5-97-0.bin` from a mod in `%SKYRIM_MO2_DIR%\mods`, else the game's `Data` (`--bin` / `SKYRIM_ADDRLIB_BIN`
   override) (SE format 1, parser follows CommonLibSSE-NG `IDDB::unpack_file`). An ID's "+0x7F" is the
   distance into the function that starts at that ID only if no unnamed function lies between: check in Ghidra.
+- **SE 1.5.97 <-> AE 1.6.x cross-runtime IDs & diff**: `python se2ae.py se-id 35565 35578`, `ae-id 36564`,
+  `off 1.6.1170 645EA0`, `diff 0x1405B2FF0` (`--json`, `--data-dir`). Reads `REL_ID_Offset_data\` under
+  `%SKYRIM_IDA_DB_DIR%` (default `re\ida\REL_ID_Offset_data`).
 - **Live thread snapshot** (game running or hung): `python thread_stacks.py --busy --ids` (default process
   SkyrimSE.exe). Suspends each thread only while reading it. Take 2-3 snapshots: frames that repeat are where a thread
   is stuck; a thread busy in the same function every time is a loop. Values on a stack that follow a call are
@@ -78,6 +83,13 @@ Verified SkyrimSE.exe 1.5.97 facts (2026-11-04):
 Known SkyrimSE.exe 1.5.97 regions seen in stacks: `EE0000-F50000`, `FFD000-1071000` = Scaleform GFx / AS2 VM (a
 Flash menu or widget script); `C07FD0` = BSThread entry (job/task threads); `5AF4F4` / `5ACC05` = the main loop;
 `C349C3` = job threads idle waiting.
+
+## IDA Pro through MCP (`idalib-mcp`)
+
+Optional headless IDA Pro 9+ backend via `scripts\re\run_ida_mcp.cmd` (installed by `setup.cmd -Ida`; exposed as `ida_*` in `skyrim-gateway`).
+When `%SKYRIM_IDA_DB_DIR%\SkyrimSE.exe.i64` (default `re\ida\SkyrimSE.exe.i64`) is present, prefer it for already-reversed SE 1.5.97 Hex-Rays decompilation, structs, types, and xrefs — always open it with `run_auto_analysis=false` and pass `database=<session_id>` on every call. Close cleanly with `ida_idb_close(database=..., save=false)` when done reading.
+Read **[references/ida-pro-mcp.md](references/ida-pro-mcp.md)** for the full session model, tool table, IDAPython quick reference, and HTTP mode.
+Read **[references/ida-db-inventory.md](references/ida-db-inventory.md)** before reversing anything from scratch: it catalogs what is already reversed in `SkyrimSE.exe.i64` (79,675 named functions across 7,407 classes, 43,192 local types incl. 7,436 `RE::*`, 7,280 vtables, 26 verified `.data` singletons, key entry-point functions, and DB naming / ghost-label traps).
 
 ## Ghidra through MCP (pyghidra-mcp)
 

@@ -49,6 +49,7 @@ SOFTWARE.
 | papyrus-compiler | https://github.com/russo-2025/papyrus-compiler | MIT | 2026.03.15, SHA-256 in `setup.ps1` |
 | SkyLink AI (`-SkyLink`) | https://github.com/jarvann/SkryimMCM | MIT (MCP server and launcher), GPL-3.0-or-later (SKSE DLLs) | v1.7.0, SHA-256 in `setup.ps1` |
 | DevBench (`-DevBench`) | https://github.com/alandtse/devbench | GPL-3.0-or-later with Modding & Linking Exceptions (DLL and `devbench-bridge.exe`), LGPL-3.0-or-later (`DevBenchAPI.h`/`.cpp`), MIT (`clients/python/`) | v1.43.0, SHA-256 from the release digest |
+| ida-pro-mcp (`-Ida`) | https://github.com/mrexodia/ida-pro-mcp | MIT (requires licensed IDA Pro 9+ with `idalib`) | v2.0.0 (`127f4da7aaad8a5eceee98b28a82f7387d22cb4f`) |
 | Skyrim RE Toolkit GDT (`-Ghidra`) | https://github.com/ByteBard97/skyrim-re-toolkit | MIT | `gdt-2026-08-29`, SHA-256 in `setup.ps1` |
 | Ghidra, Temurin JDK, pyghidra-mcp (`-Ghidra`) | NSA Ghidra, Adoptium, PyPI | Apache-2.0 / GPLv2+CE / see PyPI | `setup.ps1` and `requirements-re.txt` |
 
@@ -61,5 +62,7 @@ SOFTWARE.
   https://github.com/alandtse/devbench (`clients/python/`), MIT License, Copyright (c) 2026 Alan Tse and devbench contributors.
 - **Every Runtime** (GOG `1.6.1179`, CommonLib migration stage, and exact-version FOMOD pattern in `skills/skyrim-engine-knowledge/references/porting-to-ae.md`):
   https://github.com/jturnley/skyrim-multi-runtime-port (Nexus 202809), MIT License, Illrigger.
+- **ida-pro-mcp** (`skills/skyrim-reverse-engineering/references/ida-pro-mcp.md`, IDAPython quick reference adapted from `skills/idapython/SKILL.md`):
+  https://github.com/mrexodia/ida-pro-mcp, v2.0.0 (commit `127f4da7aaad8a5eceee98b28a82f7387d22cb4f`), MIT License, Copyright (c) 2025 Duncan Ogilvie.
 
 SkyLink AI's console-command code is itself adapted from ConsoleUtilSSE by VersuchDrei (MIT), as its README says.

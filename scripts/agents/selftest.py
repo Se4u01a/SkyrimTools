@@ -35,7 +35,7 @@ RESULTS = []
 SCRIPTS = {
     "scripts/esp/espscan.py": 2, "scripts/esp/pexdis.py": 2,
     "scripts/misc/font_has.py": 2, "scripts/misc/merge_ini.py": 2, "scripts/misc/nexus_gql.py": 2,
-    "scripts/re/addrlib.py": 2, "scripts/re/build_id_names.py": None, "scripts/re/calls_in.py": 2,
+    "scripts/re/addrlib.py": 2, "scripts/re/se2ae.py": 2, "scripts/re/build_id_names.py": None, "scripts/re/calls_in.py": 2,
     "scripts/re/decomp.py": 2, "scripts/re/disasm_at.py": 2, "scripts/re/find_vcall.py": 2, "scripts/re/mcp_call.py": 2,
     "scripts/re/pdbsym.py": 2, "scripts/re/swf_as2.py": 2, "scripts/re/thread_stacks.py": None,
     "scripts/re/vtable_slot.py": 2, "scripts/agents/selftest.py": None, "scripts/papyrus/papyrusc.py": 2,
@@ -1149,6 +1149,58 @@ def t_live_skylink():
     expect(len(tools) >= 50 and any(t.lower().replace("_", "") == "checkconnection" for t in tools), "tools: %s" % tools)
 
 
+@check("se2ae: synthetic REL_ID_Offset_data lookup (se-id, ae-id, off, diff, --json, missing dir)")
+def t_se2ae(tmp):
+    data_dir = os.path.join(tmp, "REL_ID_Offset_data")
+    os.makedirs(data_dir)
+    with open(os.path.join(data_dir, "offsets-1.5.97.0.txt"), "w", encoding="utf-8") as f:
+        f.write("35565\t5b2ff0\n35578\t5b3fd0\n")
+    with open(os.path.join(data_dir, "offsets-1-6-318-0.txt"), "w", encoding="utf-8") as f:
+        f.write("36564\t5d9f50\n36581\t5db560\n")
+    with open(os.path.join(data_dir, "offsets-1-6-1170-0.txt"), "w", encoding="utf-8") as f:
+        f.write("36564\t645ea0\n36581\t6474c0\n")
+    with open(os.path.join(data_dir, "SE2AE_ids.txt"), "w", encoding="utf-8") as f:
+        f.write("35578\t36581\n")
+    with open(os.path.join(data_dir, "SE2AE.txt"), "w", encoding="utf-8") as f:
+        f.write("    Source          Target          Offset    Type    Score     DifferenceComplexityDebug\n")
+        f.write("=========================================================================================\n")
+        f.write("    1405B3FD0       1405DB560       0         func    1         0         4\n")
+        f.write("!   1405B2FF0                                 func                        610\n")
+
+    rc, out, err = py("scripts/re/se2ae.py", "--data-dir", data_dir, "se-id", "35578", "--json")
+    expect(rc == 0, out + err)
+    rec = json.loads(out)[0]
+    expect(rec["ae_id"] == 36581 and rec["ae_1_6_1170"]["rva"] == "0x6474C0", out)
+
+    rc, out, err = py("scripts/re/se2ae.py", "--data-dir", data_dir, "ae-id", "36581")
+    expect(rc == 0 and "SE ID 35578" in out and "0x5B3FD0" in out, out + err)
+
+    rc, out, err = py("scripts/re/se2ae.py", "--data-dir", data_dir, "off", "1.6.1170", "645EA8")
+    expect(rc == 0 and "ID 36564 +0x8" in out, out + err)
+
+    rc, out, err = py("scripts/re/se2ae.py", "--data-dir", data_dir, "diff", "0x1405B2FF0", "1405B3FD0", "--json")
+    expect(rc == 0, out + err)
+    diffs = json.loads(out)
+    expect(diffs[0]["matches"][0]["matched"] is False and diffs[1]["matches"][0]["target"] == "0x1405DB560", out)
+
+    rc, _, err = py("scripts/re/se2ae.py", "--data-dir", os.path.join(tmp, "missing"), "se-id", "1")
+    expect(rc != 0 and "not found" in err.lower(), err)
+
+
+@check("live MCP: IDA Pro (idalib-mcp) launcher answers initialize + tools/list")
+def t_live_ida():
+    launcher = os.path.join(REPO, "scripts", "re", "run_ida_mcp.cmd")
+    env = user_env()
+    rc, _, _ = run(["cmd.exe", "/c", launcher, "--check-install"], env=env)
+    if rc != 0:
+        raise Skip("not installed (optional: setup.cmd -Ida)")
+    ida_usr = env.get("IDAUSR") or os.path.join(env.get("APPDATA", ""), "Hex-Rays", "IDA Pro")
+    if not os.path.isfile(os.path.join(ida_usr, "ida-config.json")):
+        raise Skip("idalib not activated (ida-config.json missing; run setup.cmd -Ida)")
+    tools = [t["name"] for t in mcp_probe(launcher, 60)]
+    expect("idb_open" in tools and "decompile" in tools, "tools: %s" % sorted(tools)[:40])
+
+
 LIVE_PSC = """ScriptName SkyrimToolsSelfTest extends Quest
 {compiled by scripts/agents/selftest.py --live; never shipped}
 Actor Property PlayerRef Auto
@@ -1200,9 +1252,9 @@ def t_net_nexus():
 
 STATIC = [t_compile, t_inventory, t_help, t_ps, t_eol, t_json, t_skills, t_indexes, t_links, t_abs_paths, t_documented,
           t_id_table, t_espscan, t_espdiff, t_saves, t_logs, t_merge_ini, t_font, t_swf, t_build_ids, t_threads, t_papyrusc, t_pdbsym_static,
-          t_plugin_check, t_archive_triage, t_logging_registry, t_mod_verify, t_devbench]
+          t_plugin_check, t_archive_triage, t_logging_registry, t_mod_verify, t_devbench, t_se2ae]
 LIVE = [t_live_esp, t_live_pex, t_live_swf, t_live_addrlib, t_live_venv, t_live_pdbsym, t_live_housecarl, t_live_ghidra,
-        t_live_gateway, t_live_skylink, t_live_papyrus, t_live_doctor]
+        t_live_ida, t_live_gateway, t_live_skylink, t_live_papyrus, t_live_doctor]
 NET = [t_net_nexus]
 ARGS_GHIDRA = False
 

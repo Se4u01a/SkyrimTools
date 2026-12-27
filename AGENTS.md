@@ -40,7 +40,7 @@ except the reverse-engineering scripts still works.
 | `skills/` | 15 agent skills, each `<name>/SKILL.md` + `<name>/references/`; index in `skills/README.md` |
 | `.mcp.json` | MCP servers for Claude Code (`${CLAUDE_PLUGIN_ROOT}` is Claude-only) |
 | `.claude-plugin/` | Claude Code plugin + local marketplace manifests |
-| `gateway/` | `skyrim-gateway`, a shared MCP daemon for houseCARL, pyghidra-mcp, SkyLink and DevBench. Setup installs the Windows x64 release binary. See `gateway/README.md`. |
+| `gateway/` | `skyrim-gateway`, a shared MCP daemon for houseCARL, pyghidra-mcp, IDA Pro MCP, SkyLink and DevBench. Setup installs the Windows x64 release binary. See `gateway/README.md`. |
 | `vendor/codehair/` | vendored CodeHair 0.10.1 (MIT, CageTV, stdlib Python 3.10+) + `vendor/codehair.lock.json` (LF-normalized SHA-256), driven by `scripts/esp/mod_verify.py` |
 | `scripts/agents/` | `doctor.ps1`, `connect.ps1`, `selftest.py` — install check, MCP/skill wiring for any agent, self-test |
 | `scripts/run_skylink.cmd` | launcher for the optional `skylink` MCP server (SkyLink AI, the running game) |
@@ -73,6 +73,9 @@ Never edit an existing mod, `plugins.txt` or `ModOrganizer.ini` unless the user 
 | `SKYRIM_MO2_DIR` | MO2 instance folder (contains `ModOrganizer.ini`) | — unset until setup/user sets it |
 | `SKYRIM_GAME_DIR` | game folder (`SkyrimSE.exe`) | — unset unless detected |
 | `SKYRIM_RE_DIR` | RE workspace (Ghidra, JDK, venv, `projects\`, `bins\`) | `%SKYRIM_TOOLS_HOME%\re`, only with `-Ghidra` |
+| `SKYRIM_IDA_DIR` | optional IDA Pro 9+ installation folder (`idalib.dll`) | detected via `setup.cmd -Ida` |
+| `SKYRIM_IDA_DB_DIR` | optional reversed IDA database folder (`SkyrimSE.exe.i64`, `REL_ID_Offset_data\`) | `%SKYRIM_RE_DIR%\ida` |
+| `IDA_MCP_EXE` | `idalib-mcp.exe` override (optional) | `%SKYRIM_TOOLS_HOME%\ida-mcp\venv\Scripts\idalib-mcp.exe` |
 | `SKYRIM_ADDRLIB_BIN` | Address Library `.bin` override (optional) | found under MO2 mods or game `Data` |
 | `PAPYRUS_COMPILER_DIR` | papyrus-compiler folder override (optional) | `%SKYRIM_TOOLS_HOME%\papyrus-compiler` (setup.cmd) |
 | `SKYRIM_DOCUMENTS_DIR` | the game folder under `Documents\My Games` (e.g. `...\Skyrim Special Edition`) for the log and save scripts (optional) | found per game folder, SE first |
@@ -86,16 +89,17 @@ installed** — say so and ask for the path; do not guess a `D:\...` path from a
 
 ## 3. MCP servers
 
-Four stdio servers, all launched by `.cmd` wrappers that read the variables above, so they need no arguments. In
+Five stdio servers, all launched by `.cmd` wrappers that read the variables above, so they need no arguments. In
 Claude Code the plugin's `.mcp.json` starts **one** server instead, `skyrim-gateway` (`scripts\run_gateway.cmd`,
-source in `gateway/`): a shared per-user daemon that runs these four as children and exposes their tools (DevBench
-tools prefixed `devbench_`, and dynamic `tools/list_changed` forwarded live), plus `gateway_status` /
-`gateway_restart`; other clients wire them directly (`connect.ps1`).
+source in `gateway/`): a shared per-user daemon that runs these five as children and exposes their tools (DevBench
+tools prefixed `devbench_`, IDA Pro tools prefixed `ida_`, and dynamic `tools/list_changed` forwarded live), plus
+`gateway_status` / `gateway_restart`; other clients wire them directly (`connect.ps1`).
 
 | Server | Launcher | Ready when | Gives you |
 |---|---|---|---|
 | `housecarl` | `scripts\run_housecarl.cmd` | `%HOUSECARL_EXE%` exists (needs .NET Runtime 10 x64) | the live MO2 load order: record reads/writes, conflicts, patches, Papyrus (de)compile, BSA, NIF, SKSE layer, Nexus |
 | `pyghidra-mcp` | `scripts\re\run_ghidra_mcp.cmd` | `%SKYRIM_RE_DIR%\venv`, `jdk-*`, `ghidra_*_PUBLIC` exist | headless Ghidra: decompile, disassemble, xrefs (auto-attaches CommonLibSSE GDT archives) |
+| `ida` | `scripts\re\run_ida_mcp.cmd` | optional: licensed IDA Pro 9+ with `idalib` activated and `idalib-mcp` installed (`setup.cmd -Ida`) | headless IDA Pro: Hex-Rays decompile, disasm, xrefs, structs, types, sigs on `SkyrimSE.exe.i64` (`ida_*` in gateway) |
 | `skylink` | `scripts\run_skylink.cmd` | optional: SkyLink server installed (`setup.cmd -SkyLink`), .NET 10, and the `SkyLink AI` mod enabled in MO2 for live tools | the running game: player, inventory, quests, NPCs, Papyrus calls, console; read freely, change only on the user's explicit request |
 | `devbench` | `scripts\run_devbench.cmd` | optional: DevBench installed (`setup.cmd -DevBench`), `devbench-bridge.exe` outside MO2 VFS, `DevBench` mod enabled and launched once (`%LOCALAPPDATA%\devbench\se\runtime.json`) | the running game: off-thread health, inspect (18 kinds), Scaleform `gfx`, SEH-guarded `memory`, console capture, Papyrus VM call, profiling, `capture`/`record`/`scenario`, custom mod C-ABI tools (`devbench_*` in gateway) |
 
@@ -187,6 +191,8 @@ running `pyghidra-mcp` on streamable HTTP.
 | `scripts\run_devbench.cmd` | launcher for optional `devbench` MCP bridge (`devbench-bridge.exe`) |
 | `scripts\run_sage_havok.cmd` | launch SageHavokEditor GUI (`tools\SageHavokEditor\SageHavokEditor.exe`) |
 | `scripts\re\addrlib.py id\|off\|dump ...` | REL::ID ↔ RVA of `SkyrimSE.exe` (needs the Address Library `.bin`) |
+| `scripts\re\se2ae.py se-id\|ae-id\|off\|diff ... [--json]` | cross-runtime SE 1.5.97 ↔ AE 1.6.318/1.6.1170 REL::ID, offset, and `SE2AE.txt` diff lookup (`REL_ID_Offset_data\`) |
+| `scripts\re\run_ida_mcp.cmd [--http ...]` | launcher for optional headless IDA Pro MCP (`idalib-mcp`, requires licensed IDA Pro 9+) |
 | `scripts\re\build_id_names.py [SRC_DIR...]` | rebuild `data/se_id_names.tsv` (maintainer only) |
 | `scripts\re\thread_stacks.py [pid] --busy --ids` | snapshot every thread of the running/hung game |
 | `scripts\re\pdbsym.py DLL.dll RVA...` | name functions of a DLL from its `.pdb` |
