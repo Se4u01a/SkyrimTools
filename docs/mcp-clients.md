@@ -1,12 +1,12 @@
 # MCP servers in any client
 
 `.mcp.json` in the repo root is the **Claude Code** form and is wired automatically by `setup.ps1`. It cannot be copied
-to other clients: `${CLAUDE_PLUGIN_ROOT}` is a Claude Code variable. Every other client needs the same three stdio
-servers with a literal launcher path (the third, `skylink`, is optional).
+to other clients: `${CLAUDE_PLUGIN_ROOT}` is a Claude Code variable. Every other client needs the same five stdio
+servers with a literal launcher path (`ida`, `skylink`, and `devbench` are optional).
 
 `scripts\agents\connect.ps1 -Client <name>` prints the exact block for this machine, filled in and escaped — prefer it
 over hand-editing the snippets below. Pass `-Gateway` to emit a single `skyrim-gateway` server (`scripts\run_gateway.cmd`)
-that shares one Ghidra JVM and one SkyLink pipe across all sessions and clients.
+that shares houseCARL, Ghidra, IDA Pro, SkyLink and DevBench across all sessions and clients.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\agents\connect.ps1 -Client codex   # or vscode|cursor|windsurf|cline|gemini|opencode|json
@@ -15,7 +15,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\agents\connect.ps1 -
 
 ## What the servers are
 
-All three are stdio MCP servers started by a `.cmd` wrapper that reads the `SKYRIM_*` environment variables, creates what it
+All five are stdio MCP servers started by a `.cmd` wrapper that reads the `SKYRIM_*` environment variables, creates what it
 can and fails with a readable message:
 
 | Server | Launcher | Needs |
@@ -198,16 +198,18 @@ $re = "$env:SKYRIM_RE_DIR"
 & "$re\venv\Scripts\python.exe" "$env:SKYRIM_TOOLS_REPO\scripts\re\decomp.py" --url http://127.0.0.1:8765/mcp SkyrimSE.exe 0x37B26A
 ```
 
-houseCARL has no HTTP mode in the installed release; use the stdio wrapper.
+houseCARL has no HTTP mode in the installed release; use the stdio wrapper. For IDA Pro MCP (`idalib-mcp`), pass
+`scripts\re\run_ida_mcp.cmd --http --host 127.0.0.1 --port 8745`.
 
 ## Checks and pitfalls
 
 - **`/mcp` says failed / the client shows the server as crashed.** Run the `.cmd` in a terminal: the wrapper names the
   missing piece. `scripts\agents\doctor.ps1` checks the same paths against the environment variables.
 - **`skylink` connects but every tool fails.** Its server starts without the game; the tools answer only while Skyrim runs through SKSE with the `SkyLink AI` mod enabled in MO2 (pipe `\\.\pipe\SkyrimMCP`).
+- **`ida` says `idalib is not activated` or cannot find `idalib-mcp`.** Run `setup.cmd -Ida -IdaDir "<IDA Pro 9+ folder>"` so it installs `idalib-mcp` and writes `%APPDATA%\Hex-Rays\IDA Pro\ida-config.json`.
 - **`devbench` says it cannot find an install or game not running.** Launch Skyrim once with the `DevBench` mod enabled so it writes `%LOCALAPPDATA%\devbench\se\runtime.json` (VR: `vr`). Unlike direct `http://127.0.0.1:8920/mcp`, `devbench-bridge.exe` survives game restarts.
 - **Environment variables were set after the client started.** GUI clients inherit the environment of their parent
   process; restart the client (or sign out and back in) after `setup.cmd`.
 - **Two agents, one load order.** Several clients may keep a houseCARL instance each — reading is harmless, but do not
   let two agents write mod folders at the same time, and never while the user is mid-way through an MO2 change.
-- **AE 1.6.x.** All three servers start fine; only the RE scripts assume 1.5.97, and SkyLink AI is unverified on 1.5.97.
+- **AE 1.6.x.** All five servers start fine; `se2ae.py` handles AE `1.6.318`/`1.6.1170` offset tables, while `addrlib.py` and the `.i64` RE workflow target 1.5.97, and SkyLink AI is unverified on 1.5.97.

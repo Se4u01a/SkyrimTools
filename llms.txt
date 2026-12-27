@@ -12,7 +12,7 @@ lists what the toolkit does.
 - [docs/mcp-clients.md](docs/mcp-clients.md): MCP server config for Claude Code, Codex, VS Code, Cursor, Windsurf, Cline, Gemini CLI, opencode.
 - [README.md](README.md): overview, contents table, install/update summary.
 - [CONTRIBUTING.md](CONTRIBUTING.md): house rules for changing the repo (EOLs, no absolute paths, adding skills/scripts).
-- [setup.ps1](setup.ps1): installer/upgrader — environment variables, houseCARL release (SHA-256 checked), optional Ghidra workspace.
+- [setup.ps1](setup.ps1): installer/upgrader — environment variables, houseCARL release (SHA-256 checked), optional Ghidra, IDA Pro MCP (`-Ida`), SkyLink (`-SkyLink`), and DevBench (`-DevBench`).
 
 ## Skills
 
@@ -25,7 +25,7 @@ lists what the toolkit does.
 - [skills/papyrus-reference/SKILL.md](skills/papyrus-reference/SKILL.md): offline Papyrus/SKSE signature corpus.
 - [skills/mutagen-reference/SKILL.md](skills/mutagen-reference/SKILL.md): offline record schema (fields, types, enums).
 - [skills/skse-plugin-authoring/SKILL.md](skills/skse-plugin-authoring/SKILL.md): native SKSE DLLs with CommonLibSSE-NG.
-- [skills/skyrim-reverse-engineering/SKILL.md](skills/skyrim-reverse-engineering/SKILL.md): crash logs, offsets, thread snapshots, Ghidra.
+- [skills/skyrim-reverse-engineering/SKILL.md](skills/skyrim-reverse-engineering/SKILL.md): crash logs, offsets, `se2ae.py` SE↔AE lookup, thread snapshots, Ghidra, IDA Pro `idalib-mcp`, and `ida-db-inventory.md`.
 - [skills/nexus-api-search/SKILL.md](skills/nexus-api-search/SKILL.md): Nexus Mods through the anonymous GraphQL API.
 - [skills/papyrus-compiler/SKILL.md](skills/papyrus-compiler/SKILL.md): compile Papyrus .psc to .pex with the MO2 load order's imports.
 - [skills/skyrim-engine-knowledge/SKILL.md](skills/skyrim-engine-knowledge/SKILL.md): how the engine behaves — Papyrus runtime, records, saves, NIF/audio, VR.

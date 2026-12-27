@@ -1,25 +1,25 @@
 # skyrim-gateway
 
 The SkyrimTools MCP facade, **phase 0** of [docs/design/gateway.md](../docs/design/gateway.md): one MCP server that
-fronts houseCARL, pyghidra-mcp and SkyLink AI. The Claude Code plugin starts the gateway from `.mcp.json`. Other MCP
-clients can use the backend `.cmd` launchers directly.
+fronts houseCARL, pyghidra-mcp, IDA Pro MCP (`idalib-mcp`), SkyLink AI and DevBench. The Claude Code plugin starts
+the gateway from `.mcp.json`. Other MCP clients can use the backend `.cmd` launchers directly.
 
 ## What phase 0 does
 
 - **One entry for the client.** `skyrim-gateway.exe` (no arguments) is a stdio MCP server; it relays bytes to a per-user
   daemon over the named pipe `\\.\pipe\skyrim-gateway-<user>` (DACL: this user only), starting the daemon when none runs.
-- **One shared process per backend.** Agent sessions share one houseCARL, one Ghidra JVM and one SkyLink pipe client.
-  A Ghidra project opens in one process at a time.
-- **The backends' own tool names** (`housecarl_records`, `decompile_function`, SkyLink's), because the skills cite
-  them, plus `gateway_status` and `gateway_restart`; every description starts with `[backend]`. A name two backends
-  share is exposed as `<backend>_<name>` for the second one. Prefixes (`Prefix`/`Strip` in a `--config` spec) and
-  the curated names come with phase 1. Arguments and results pass through unchanged; progress notifications are
-  forwarded to the session that made the call.
+- **One shared process per backend.** Agent sessions share one houseCARL, one Ghidra JVM, one IDA Pro supervisor, one
+  SkyLink pipe client and one DevBench bridge. A Ghidra project opens in one process at a time.
+- **Tool names and prefixes.** houseCARL, Ghidra and SkyLink keep their own tool names (`housecarl_records`,
+  `decompile_function`, SkyLink's); DevBench tools use prefix `devbench_` and IDA Pro tools use prefix `ida_`.
+  `gateway_status` and `gateway_restart` are built in; every description starts with `[backend]`. A name two backends
+  share is exposed as `<backend>_<name>` for the second one. Arguments and results pass through unchanged; progress
+  notifications and downstream `notifications/tools/list_changed` events are forwarded live.
 - **Lazy start.** Tool schemas are cached in `%SKYRIM_TOOLS_HOME%\gateway\schemas\`. With a cache, `tools/list` starts
   nothing and a backend starts on its first call; without one (first run), the daemon lists every backend once, waiting
-  up to 20 s for the quick ones (houseCARL, SkyLink) and letting Ghidra finish in the background. After every start the
-  tool list is re-read and reconciled, so a backend update does not leave a stale cache.
-- **Idle stop.** A backend stops after 30 min without calls (Ghidra: 60); the daemon exits after 30 min with no
+  up to 20 s for the quick ones (houseCARL, SkyLink, DevBench) and letting slower ones finish in the background. After
+  every start the tool list is re-read and reconciled, so a backend update does not leave a stale cache.
+- **Idle stop.** A backend stops after 30 min without calls (Ghidra and IDA: 60); the daemon exits after 30 min with no
   session and no running backend (`--idle-exit`).
 - **Structured errors** in the tool result (`isError: true`, JSON body with `code`, `message`, `remedy`, `detail`):
   `NOT_INSTALLED`, `BACKEND_LOCKED` (Ghidra project held by another process), `BACKEND_FAILED`,
@@ -85,4 +85,4 @@ Rebuilding while a daemon runs fails (Windows locks a running exe): `bin\skyrim-
 
 Tests (`internal/daemon/daemon_test.go`) run the test binary itself as a fake MCP backend over a real named pipe:
 shared process across sessions, cache-driven lazy start, not installed, lock, crash and restart, progress forwarding,
-game not running, single daemon per pipe.
+game not running, single daemon per pipe, concurrent refresh, name collisions, and dynamic `tools/list_changed`.

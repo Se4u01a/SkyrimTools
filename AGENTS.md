@@ -1,7 +1,7 @@
 # SkyrimTools — agent guide
 
 This repository is a **Skyrim SE modding toolkit for coding agents**, not an application: there is nothing to build;
-`python scripts\agents\selftest.py` is the test suite (CI runs it on every push). It holds Markdown knowledge bases (the `skills/`), three MCP server launchers, and small
+`python scripts\agents\selftest.py` is the test suite (CI runs it on every push). It holds Markdown knowledge bases (the `skills/`), five MCP server launchers (fronted by `skyrim-gateway`), and small
 Python/PowerShell scripts that read plugins, Papyrus, fonts, INIs, Address Library and memory. The heavy parts
 (houseCARL, Ghidra, JDK, a Python venv, a copy of `SkyrimSE.exe`) live **outside** the repo in
 `%LOCALAPPDATA%\SkyrimTools`; the repo carries no binaries, no mods, no game assets.
@@ -21,8 +21,7 @@ except the reverse-engineering scripts still works.
    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\agents\doctor.ps1
    ```
    `-Json` gives machine-readable output, `-Fix` lists the exact commands that repair each gap.
-2. **Not installed / half installed:** `setup.cmd -Yes -Mo2Dir "<folder with ModOrganizer.ini>"` (add `-Ghidra` only
-   if the task needs decompilation). It needs no agent: it prints a plan, downloads, checks SHA-256, writes the
+2. **Not installed / half installed:** `setup.cmd -Yes -Mo2Dir "<folder with ModOrganizer.ini>"` (optional flags: `-Ghidra`, `-Ida`, `-SkyLink`, `-DevBench`). It needs no agent: it prints a plan, downloads, checks SHA-256, writes the
    `SKYRIM_*` user environment variables and registers the Claude Code plugin. Re-running it is the upgrade path.
 3. **Before any mod work**, read [skills/skyrim-modding-practices/SKILL.md](skills/skyrim-modding-practices/SKILL.md):
    those rules were each paid for with a debugging round and they override your defaults.
@@ -138,7 +137,7 @@ reference it names — the frontmatter is for routing, not the content. In Claud
 | `papyrus-reference` | offline Papyrus/SKSE/plugin-API signature corpus (`references/index.jsonl` → shard + line) |
 | `mutagen-reference` | offline record schema: fields, types, cardinality, writability, enum values |
 | `skse-plugin-authoring` | native SKSE DLLs (C++, CommonLibSSE-NG): skeleton, hooks, event sinks, SE/AE/VR, load failures |
-| `skyrim-reverse-engineering` | crash/offset/hang analysis: REL::IDs, thread snapshots, `.pdb`, Ghidra |
+| `skyrim-reverse-engineering` | crash/offset/hang analysis: REL::IDs, SE↔AE lookup (`se2ae.py`), thread snapshots, `.pdb`, Ghidra, IDA Pro (`idalib-mcp`, `ida-db-inventory.md`) |
 | `skyrim-engine-knowledge` | how the engine actually behaves: Papyrus runtime, records and plugins, save safety, NIF/audio, VR differences, porting to VR |
 | `skyrim-troubleshooting` | crash, freeze, Papyrus error storm, an SKSE DLL that did not load, a save problem, whether a mod change is safe — evidence to a verdict with `scripts/logs`, `scripts/save`, `scripts/esp` |
 | `skyrim-live-game` | the RUNNING game through SkyLink AI (`skylink`) or DevBench: read freely, change only on the user's explicit request |
@@ -204,8 +203,10 @@ running `pyghidra-mcp` on streamable HTTP.
 | `scripts\re\decomp.py BINARY NAME\|0xADDR...` | decompile through the MCP server — *Ghidra* |
 | `scripts\re\mcp_call.py [--url URL] tools\|<tool> '{json}'` | call any `pyghidra-mcp` tool from the CLI — *Ghidra* |
 
-`scripts\run_gateway.cmd` (the plugin's single entry), `scripts\run_housecarl.cmd`, `scripts\run_skylink.cmd` and `scripts\re\run_ghidra_mcp.cmd` are the MCP launchers; the Ghidra one also accepts extra
-arguments (`-t streamable-http -p 8765`) so the Ghidra tools can be driven from a shell without an MCP client.
+`scripts\run_gateway.cmd` (the plugin's single entry), `scripts\run_housecarl.cmd`, `scripts\re\run_ghidra_mcp.cmd`,
+`scripts\re\run_ida_mcp.cmd`, `scripts\run_skylink.cmd` and `scripts\run_devbench.cmd` are the MCP launchers; the Ghidra
+one accepts extra arguments (`-t streamable-http -p 8765`) and the IDA one accepts `--http <args>` so either can be
+driven over HTTP without an MCP client.
 
 ## 5.1 Optional third-party tools
 

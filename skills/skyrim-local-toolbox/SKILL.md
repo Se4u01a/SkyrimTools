@@ -2,7 +2,7 @@
 name: skyrim-local-toolbox
 description: >-
   Catalog of every Skyrim modding tool on this machine and where it lives: the SkyrimTools plugin's MCP servers
-  (houseCARL, pyghidra-mcp, optional skylink) and scripts (espscan, pexdis, addrlib, thread_stacks, merge_ini,
+  (houseCARL, pyghidra-mcp, optional ida, skylink, devbench) and scripts (espscan, pexdis, addrlib, se2ae, thread_stacks, merge_ini,
   font_has, espdiff, the log/save triage scripts), the
   project tools in RDF / IssenFramework (hkxcheck, Pandora staging, clip sets, DF packs), Skyrim-Animation-Studio's
   issen-clip / df-limb, SageHavokEditor, Skyrim RE Toolkit, BethesdaGhidraScripts, and the MO2 instances. Load when you
@@ -13,7 +13,7 @@ description: >-
 # Local Skyrim toolbox
 
 SkyrimTools (git) is a modding toolkit for coding agents: a Claude Code plugin, and without any change the same skills,
-three MCP servers and small scripts for every other agent (`AGENTS.md` in the repo root is the guide; `skills/README.md`
+five MCP servers and small scripts for every other agent (`AGENTS.md` in the repo root is the guide; `skills/README.md`
 lists the skills). `setup.cmd` in its folder installs the heavy parts and writes user environment variables; every path
 below goes through them (cmd `%VAR%`, Git Bash `$VAR`, PowerShell `$env:VAR`). The repo's `README.md` / `INSTALL.md` say
 how it is installed and updated, `scripts\agents\doctor.ps1 -Fix` says what is missing on this machine. Working rules
@@ -27,6 +27,8 @@ learned along the way: skill `skyrim-modding-practices`.
 | `SKYRIM_MO2_DIR` | the MO2 instance, the folder with `ModOrganizer.ini` |
 | `SKYRIM_GAME_DIR` | the game folder (`SkyrimSE.exe`) |
 | `SKYRIM_RE_DIR` | RE workspace (Ghidra, JDK, venv), on this machine in repo root `%SKYRIM_TOOLS_REPO%\re` (`setup.cmd -Ghidra` on clean installs) |
+| `SKYRIM_IDA_DIR` | optional IDA Pro 9+ installation folder (`idalib.dll`), detected via `setup.cmd -Ida` |
+| `SKYRIM_IDA_DB_DIR` | optional reversed IDA database folder (`SkyrimSE.exe.i64`, `REL_ID_Offset_data\`), default `%SKYRIM_RE_DIR%\ida` |
 A variable that is unset means that part is not installed or was skipped: say so, and ask the user for the path
 rather than guessing. MO2 layout: `mods\`, `profiles\<profile>\modlist.txt` (`+` enabled, `-` disabled, top line =
 highest priority), `overwrite\`. SKSE logs: `%USERPROFILE%\Documents\My Games\Skyrim Special Edition\SKSE\`

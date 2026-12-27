@@ -3,6 +3,26 @@
 Versions follow `.claude-plugin/plugin.json`; each has a git tag `vX.Y.Z`. Upgrade: `git pull`, run `setup.cmd`
 again, then in Claude Code `/plugin marketplace update skyrim-tools` and restart the session.
 
+## 1.6.0 — 2026-12-27
+
+### New
+- **DevBench integration (`setup.cmd -DevBench`)**: installs DevBench `v1.43.0` (`devbench-bridge.exe` outside MO2's VFS + new MO2 mod `DevBench`), adds `scripts/run_devbench.cmd`, adds the `devbench` backend to `skyrim-gateway` (`devbench_` prefix + live `notifications/tools/list_changed` forwarding), adds stdlib loopback REST client `scripts/live/devbench.py`, rewrites `skyrim-live-game`, and adds `skills/skse-plugin-authoring/references/devbench-integration.md`.
+- **IDA Pro MCP (`setup.cmd -Ida`) & cross-runtime SE/AE lookup**: integrates headless `idalib-mcp` (`mrexodia/ida-pro-mcp` v2.0.0, MIT, requires licensed IDA Pro 9+) via `scripts/re/run_ida_mcp.cmd`, adds 5th backend `ida` (`ida_` prefix) to `skyrim-gateway`, adds stdlib `scripts/re/se2ae.py` (`REL_ID_Offset_data` SE 1.5.97 <-> AE 1.6.318/1.6.1170 ID/offset/diff lookup), adds IDA workspace paths to `scripts/re/skyrim_paths.py`, adds `skills/skyrim-reverse-engineering/references/ida-pro-mcp.md`, and documents the verified `SkyrimSE.exe.i64` inventory in `ida-db-inventory.md` (79,675 named functions, 43,192 local types, 7,280 vtables, 26 verified `.data` singletons, and 384 deeply annotated subsystems beyond CommonLibSSE-NG).
+- **Offline toolkit scripts & vendored CodeHair 0.10.1 (MIT)**: adds `scripts/logs/postmortem.py`, `scripts/esp/plugin_check.py`, `scripts/esp/mod_verify.py` + `vendor/codehair/` (55 rules, LF-normalized SHA-256 lockfile `vendor/codehair.lock.json`), `scripts/esp/_mo2.py`, `scripts/misc/archive_triage.py`, and `scripts/misc/logging_registry.py` (adapted from `skyrim-ai-assistant-toolkit` v4.6.0, MIT).
+- **Knowledge references**: adds `porting-to-ae.md`, `mo2-and-fomod.md`, `vanilla-mechanics.md`, and `quest-doctor.md`.
+
+### Updated
+- **`scripts/save/cosave_info.py`**: upgraded to the real SKSE v1 binary plugin-block and chunk layout with structural diagnostics (exit 1 on any damage).
+- **`scripts/logs/_paths.py`**: runtime-aware SE/VR `Documents\My Games` resolution plus stdlib `exe_version()`.
+- **Skills, docs, and wiring**: updated `skse-plugin-authoring`, `skyrim-engine-knowledge`, `skyrim-troubleshooting`, `skyrim-reverse-engineering`, `skyrim-local-toolbox`, `doctor.ps1`, `connect.ps1`, `.vscode/mcp.json`, `THIRD_PARTY_NOTICES.md`, `selftest.py` (`t_se2ae`, `t_live_ida`, `t_plugin_check`, `t_archive_triage`, `t_logging_registry`, `t_mod_verify`, `t_devbench`), and all agent adapters/READMEs for all five MCP backends.
+
+### Fixed
+- **`setup.ps1`**: added bracket-safe `.NET IO` helpers (`Ensure-DirLiteral` / `Copy-TreeLiteral`) for MO2 paths containing `[`/`]` (e.g. `[STB]`), plus automatic recovery from stale `SKYRIM_RE_DIR` values.
+- **`.gitignore`**: anchored `/re/` so root `re/` stays ignored while new scripts under `scripts/re/` are tracked by git.
+- **`skills/skyrim-troubleshooting/references/conflicts-and-paths.md`**: corrected stale VR-first wording.
+
+Verified: static `selftest.py` (28 passed, 0 failed, 1 skipped), live MCP checks (`houseCARL schema`, `IDA Pro`, `skyrim-gateway`), Go `gateway` checks (`gofmt`, `go vet`, `go test -count=1 ./...`), `setup.cmd -DevBench`/`-Ida` (IDA Pro `9.3.260421`), `doctor.ps1` (29 ok, 0 fail), and live `SkyrimSE.exe.i64` open/lookup/decompile/close smoke test. Live DevBench runtime inside `SkyrimSE.exe` was not tested in game.
+
 ## 1.5.1 — 2026-12-09
 
 ### Updated

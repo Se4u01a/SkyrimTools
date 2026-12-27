@@ -3,9 +3,10 @@
     Print the MCP server configuration of this machine for any agent client, and optionally link the skills.
 
 .DESCRIPTION
-    SkyrimTools ships four stdio MCP servers behind .cmd launchers: housecarl (live MO2 load order), pyghidra-mcp
-    (headless Ghidra), optional skylink (SkyLink AI, the running game) and optional devbench (DevBench stdio bridge,
-    the running game), plus skyrim-gateway (a shared per-user daemon fronting all four). .mcp.json in the repo root is the Claude Code form and uses ${CLAUDE_PLUGIN_ROOT},
+    SkyrimTools ships five stdio MCP servers behind .cmd launchers: housecarl (live MO2 load order), pyghidra-mcp
+    (headless Ghidra), optional ida (headless IDA Pro 9+ idalib-mcp), optional skylink (SkyLink AI, the running game)
+    and optional devbench (DevBench stdio bridge, the running game), plus skyrim-gateway (a shared per-user daemon
+    fronting all five). .mcp.json in the repo root is the Claude Code form and uses ${CLAUDE_PLUGIN_ROOT},
     which no other client understands. This script prints the servers in the shape a given client expects, with this
     repo's absolute paths, plus the file it belongs in. Pass -Gateway to emit the single skyrim-gateway server instead.
 
@@ -18,7 +19,7 @@
     claude, codex, vscode, cursor, windsurf, cline, gemini, opencode, or json (client-neutral mcpServers block).
 
 .PARAMETER Gateway
-    Emit a single skyrim-gateway server (scripts\run_gateway.cmd) instead of the three direct backend servers.
+    Emit a single skyrim-gateway server (scripts\run_gateway.cmd) instead of the five direct backend servers.
 
 .PARAMETER Portable
     Use %SKYRIM_TOOLS_REPO% instead of the absolute repo path (works only when the client starts the command through

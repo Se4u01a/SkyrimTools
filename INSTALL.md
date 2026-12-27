@@ -40,7 +40,7 @@ Docker не нужен: всё работает прямо в Windows, пото�
    Перед началом установщик покажет план и будет ждать Enter.
 4. Открой Claude Code заново и проверь:
    - `/plugin` — включён `skyrim-tools`;
-   - `/mcp` — один сервер `skyrim-gateway` в состоянии connected. Он запускает houseCARL, Ghidra и SkyLink по первому
+   - `/mcp` — один сервер `skyrim-gateway` в состоянии connected. Он запускает houseCARL, Ghidra, IDA Pro, SkyLink и DevBench по первому
      обращению. Состояние серверов показывает `gateway_status`. Готовый EXE шлюза установщик скачивает из релиза
      той же версии и сверяет SHA-256. Go нужен только для самостоятельной сборки.
 
@@ -85,7 +85,7 @@ setup.cmd -Uninstall                        убрать плагин и пер�
 - **MCP-серверы:** [docs/mcp-clients.md](docs/mcp-clients.md) — готовые конфиги для Codex, VS Code/Copilot, Cursor,
   Windsurf, Cline, Gemini CLI, opencode. Печатает блок с путями этой машины:
   `scripts\agents\connect.ps1 -Client <codex|vscode|cursor|windsurf|cline|gemini|opencode|json>` (с `-Gateway` — один общий `skyrim-gateway`).
-- **VS Code:** в репозитории уже есть `.vscode/mcp.json`, `houseCARL`, `pyghidra-mcp` и `skylink` подхватываются при открытии папки.
+- **VS Code:** в репозитории уже есть `.vscode/mcp.json`, `housecarl`, `pyghidra-mcp`, `ida`, `skylink` и `devbench` подхватываются при открытии папки.
 
 Проверка в деле та же: «какой мод побеждает в записи Iron Sword?» — если сервер подключён, агент ответит по живой
 сборке, а не по догадке.
@@ -101,7 +101,7 @@ setup.cmd -Uninstall                        убрать плагин и пер�
 | ванильные заголовки Papyrus, сгенерированные из `Skyrim - Misc.bsa` при первой компиляции | `%LOCALAPPDATA%\SkyrimTools\papyrus-headers` |
 | JDK 25, Ghidra 12.2, Python venv, типы CommonLibSSE `.gdt`, проекты Ghidra, копия SkyrimSE.exe (только `-Ghidra`) | `%LOCALAPPDATA%\SkyrimTools\re` |
 | .NET Runtime 10; при необходимости .NET SDK 10 и Python 3.13 | через winget, системно |
-| переменные `SKYRIM_TOOLS_REPO`, `SKYRIM_TOOLS_HOME`, `SKYRIM_MO2_DIR`, `SKYRIM_GAME_DIR`, `SKYRIM_RE_DIR` | переменные пользователя |
+| переменные `SKYRIM_TOOLS_REPO`, `SKYRIM_TOOLS_HOME`, `SKYRIM_MO2_DIR`, `SKYRIM_GAME_DIR`, `SKYRIM_RE_DIR`, `SKYRIM_IDA_DIR`, `SKYRIM_IDA_DB_DIR` | переменные пользователя |
 | регистрация плагина | `%USERPROFILE%\.claude\settings.json` (рядом — `settings.json.skyrimtools.bak`) |
 | SkyLink AI, сервер (только `-SkyLink`, SHA-256 проверяется) | `%LOCALAPPDATA%\SkyrimTools\skylink\server` |
 | SkyLink AI, SKSE-плагин (только `-SkyLink`) | новая папка мода MO2 `SkyLink AI` — включить её в MO2 нужно самому |
@@ -109,7 +109,7 @@ setup.cmd -Uninstall                        убрать плагин и пер�
 | DevBench, SKSE-плагин и записи (только `-DevBench`) | новая папка мода MO2 `DevBench` — включить её в MO2 нужно самому |
 | IDA Pro MCP (`idalib-mcp`, только `-Ida`, нужна IDA Pro 9+) | `%LOCALAPPDATA%\SkyrimTools\ida-mcp\venv` + `%APPDATA%\Hex-Rays\IDA Pro\ida-config.json`; база `SkyrimSE.exe.i64` и `REL_ID_Offset_data` — в `re\ida` (`SKYRIM_IDA_DB_DIR`) |
 
-Мод `SkyLink AI` установщик кладёт выключенным: включи его в левой панели MO2 (F5 — обновить список) и запускай игру через SKSE.
+Моды `SkyLink AI` и `DevBench` установщик кладёт выключенными: включи нужный мод в левой панели MO2 (F5 — обновить список) и запускай игру через SKSE.
 
 houseCARL пишет только новые плагины в новые папки модов MO2, и ничего не начинает действовать, пока ты сам не
 включишь такой мод в MO2.
@@ -138,7 +138,7 @@ setup.cmd
   предупредит. Убери ту копию: `houseCARL-Setup.exe --uninstall --claude`.
 - **`pyghidra-mcp` долго стартует.** JVM поднимается 20–60 секунд, это нормально. Первый анализ SkyrimSE.exe
   занимает десятки минут, дальше результат хранится в проекте.
-- **Игра AE (1.6.x).** Всё, кроме RE-скилла, работает. RE-скрипты (`addrlib.py` и соседи) рассчитаны на SE 1.5.97.
+- **Игра AE (1.6.x).** Всё, кроме части RE-скилла, работает. `scripts\re\se2ae.py` переводит ID и смещения для AE `1.6.318`/`1.6.1170` через `REL_ID_Offset_data`, а `addrlib.py` и сценарий `SkyrimSE.exe.i64` рассчитаны на SE 1.5.97.
 - **`skylink` подключён, но инструменты не отвечают.** Запусти игру через SKSE, загрузи сохранение и проверь, что мод `SkyLink AI` включён в MO2. В списке поддерживаемых версий SkyLink 1.7.0 есть SE 1.5.97 и AE 1.6.x. Используй SKSE и Address Library для своей версии игры.
 - **Скиллы ссылаются на `D:\Games\Issen\...`.** Это проекты автора (IssenFramework, RDF). У тебя их нет, а Claude
   предупреждён, что эти разделы описывают чужую машину.

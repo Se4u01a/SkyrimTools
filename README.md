@@ -22,7 +22,7 @@ Run `setup.cmd` from the repository and select the folder containing `ModOrganiz
 .\setup.cmd -Yes -Mo2Dir "<folder containing ModOrganizer.ini>"
 ```
 
-Use `-Ghidra`, `-SkyLink`, and `-DevBench` to include the optional components. To update, pull the repository and rerun setup with the options you use. See [the installation guide (Russian)](INSTALL.md).
+Use `-Ghidra`, `-Ida`, `-SkyLink`, and `-DevBench` to include the optional components. To update, pull the repository and rerun setup with the options you use. See [the installation guide (Russian)](INSTALL.md).
 
 Setup installs the prebuilt Windows x64 [MCP gateway](gateway/README.md) for Claude Code and verifies its SHA-256. After updating the plugin, run `/plugin marketplace update skyrim-tools` and restart the session. For Codex, VS Code and other clients, see [MCP setup](docs/mcp-clients.md).
 

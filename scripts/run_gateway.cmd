@@ -1,5 +1,5 @@
 @echo off
-rem skyrim-gateway, the MCP facade over houseCARL, pyghidra-mcp and SkyLink AI (gateway\README.md), for .mcp.json.
+rem skyrim-gateway, the MCP facade over houseCARL, pyghidra-mcp, IDA Pro, SkyLink AI and DevBench (gateway\README.md), for .mcp.json.
 rem stdout is the MCP channel: nothing but the gateway may print to it.
 rem The exe, first found wins:
 rem   SKYRIM_GATEWAY_EXE                          explicit path
@@ -43,6 +43,6 @@ exit /b 0
 
 :fallback
 echo skyrim-gateway: no binary available. Run setup.cmd to install the release binary. 1>&2
-echo skyrim-gateway: falling back to houseCARL alone; Ghidra and SkyLink are unavailable in this session. 1>&2
+echo skyrim-gateway: falling back to houseCARL alone; Ghidra, IDA Pro, SkyLink and DevBench are unavailable in this session. 1>&2
 call "%~dp0run_housecarl.cmd" %*
 exit /b %errorlevel%
