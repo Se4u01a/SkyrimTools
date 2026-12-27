@@ -4,6 +4,17 @@ Skyrim VR is a separate engine build. Everything in this file is VR-only unless 
 AE none of it applies. The scripting and input half is [vr-papyrus-and-input.md](vr-papyrus-and-input.md); porting a
 mod is [porting-to-vr.md](porting-to-vr.md).
 
+## SE / AE / VR runtime reference
+
+| | SE 1.5.97 | AE 1.6+ / 1.7+ | VR |
+|---|---|---|---|
+| Game exe | `SkyrimSE.exe` | `SkyrimSE.exe` | `SkyrimVR.exe` |
+| SKSE build & log | SKSE64, `skse64.log` in `My Games/Skyrim Special Edition/SKSE` | SKSE64 (AE build), `skse64.log` in same folder | SKSEVR, `sksevr.log` in `My Games/Skyrim VR/SKSE` |
+| Address Library | `version-1-5-97-0.bin` (Nexus 32444) | `versionlib-<version>.bin` (Nexus 32444) | `version-1-4-15-0.csv` (VR Address Library) |
+| `My Games` folder | `Skyrim Special Edition` (GOG: `... GOG`; Epic: `... EPIC`) | same as SE | `Skyrim VR` |
+| INIs | `Skyrim.ini`, `SkyrimPrefs.ini` | same as SE | `Skyrim.ini`, `SkyrimVR.ini`, `SkyrimPrefs.ini` |
+| ESL (light plugins) | yes (header `1.70`; `1.71` needs BEES) | yes (`1.6.1130+` allows `0x001` with `1.71`) | no native support (needs `skyrimvresl.dll`) |
+
 ## Engine foundation
 
 - Skyrim VR is functionally based on SSE but is a **separate engine build** — not compatible with SE or Oldrim, and not

@@ -57,6 +57,8 @@ Python that has both), from `%SKYRIM_TOOLS_REPO%\scripts\re`; `python` below mea
 - **Who makes virtual call `[reg+off]`**: byte-scan as in this skill's history, or `python find_vcall.py 0x568 4 ID:35565`
   (BFS over direct calls). vfunc index N -> offset N*8 (PlayerCharacter::Update 0xAD -> 0x568).
 - **A .swf's ActionScript 2 at a glance**: `python swf_as2.py file.swf [--names]` (loops, timers, constant pools).
+- **Live SEH-guarded memory read** (when DevBench is running): `python ..\live\devbench.py memory SkyrimSE.exe+0x123456 --type u64 --count 4`
+  (accepts Ghidra-style `base+0xHEX` and `[expr]+off`; invalid addresses return HTTP 400 instead of CTD). See `skyrim-live-game`.
 - **Decompile through a running HTTP server**: `%SKYRIM_RE_DIR%\venv\Scripts\python decomp.py [--xrefs] /Binary-hash 0xADDR Name::Func`
   (resolves "Ambiguous match" itself). In Git Bash set `MSYS_NO_PATHCONV=1`, else `/Binary-hash` becomes a Windows path.
 - **Our own freeze log**: IssenFramework's watchdog (`[Dev] fFreezeLog`) writes `freeze: ... main thread ...` and

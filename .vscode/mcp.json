@@ -14,6 +14,11 @@
       "type": "stdio",
       "command": "cmd.exe",
       "args": ["/c", "${workspaceFolder}\\scripts\\run_skylink.cmd"]
+    },
+    "devbench": {
+      "type": "stdio",
+      "command": "cmd.exe",
+      "args": ["/c", "${workspaceFolder}\\scripts\\run_devbench.cmd"]
     }
   }
 }

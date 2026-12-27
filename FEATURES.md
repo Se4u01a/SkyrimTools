@@ -136,9 +136,11 @@ trampoline и Address Library, одна DLL для SE + AE + VR. Отдельн�
 
 ## 8. Мелкие утилиты
 
-- `espscan.py` — сырые записи плагина без houseCARL. `pexdis.py` — дизассемблер `.pex`. `espdiff.py` — сравнение плагинов.
-- `crash_triage.py`, `papyrus_triage.py`, `skse_load_status.py`, `mirror_logs.py` — логи крашей, Papyrus и SKSE.
-- `ess_scan.py`, `cosave_info.py` — чтение сейва и ко-сейва без записи.
+- `espscan.py` — сырые записи плагина без houseCARL. `pexdis.py` — дизассемблер `.pex`. `espdiff.py` — сравнение плагинов. `plugin_check.py` — офлайн-проверка активного load order (мастера, лимиты слотов, заголовки TES4 1.71). `mod_verify.py` — 55-правильный анализ готового пакета мода (CodeHair).
+- `postmortem.py`, `crash_triage.py`, `papyrus_triage.py`, `skse_load_status.py`, `mirror_logs.py` — сводный разбор последней сессии и логи крашей, Papyrus и SKSE.
+- `ess_scan.py`, `cosave_info.py` — чтение сейва и ко-сейва v1 (блоки плагинов и диагностика повреждений) без записи.
+- `archive_triage.py` — предпросмотр архива мода (`.zip`/`.7z`/`.rar`) и проверок экспортов SKSE DLL до установки. `logging_registry.py` — инвентарь переключателей логирования (секреты скрываются).
+- `live\devbench.py` — stdlib-клиент DevBench (`health --alive`, `inspect`, `memory`, `log`, `events`, `console --write`, `snapshot`/`diff`).
 - `merge_ini.py` — добавить новые ключи из обновлённого ini мода, не затерев твои настройки.
 - `font_has.py` — есть ли в шрифте нужные символы (например, кириллица для SkyUI / FLICK).
 

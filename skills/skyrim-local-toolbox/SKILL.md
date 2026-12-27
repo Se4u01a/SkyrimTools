@@ -48,6 +48,7 @@ projects) exists only on the author's machine. On another machine check that the
 | `housecarl` | load order, records read/write, conflicts, Papyrus (de)compile, BSA, NIF, Nexus, SKSE layer | `scripts\run_housecarl.cmd` -> `%HOUSECARL_EXE%`, else repo build in `houseCARL\` or release in `%SKYRIM_TOOLS_HOME%\housecarl\server`; settings in `%HOUSECARL_DATA_DIR%` (default `%SKYRIM_TOOLS_HOME%\housecarl-data`); instance = `%SKYRIM_MO2_DIR%` or the one saved with `housecarl_set_mo2_instance`. On portable MO2 instances (`gamePath=..\`), `setup.cmd` builds the tagged release from source with the relative-path fix into `%SKYRIM_TOOLS_HOME%\housecarl\server` |
 | `pyghidra-mcp` | Ghidra decompile / disassemble / xrefs | `scripts\re\run_ghidra_mcp.cmd` + workspace `%SKYRIM_RE_DIR%` (`%SKYRIM_TOOLS_REPO%\re`, contains Ghidra 12.2 in `ghidra_12.2_PUBLIC` + CommonLibSSE GDT type archives) — see `skyrim-reverse-engineering` |
 | `skylink` | the RUNNING game: player, inventory, quests, NPCs, Papyrus calls, console (SkyLink AI) | `scripts\run_skylink.cmd` launches `skylink\server\SkyrimMCP.dll` under `%SKYRIM_TOOLS_HOME%` with .NET 10 (`setup.cmd -SkyLink`). Enable the `SkyLink AI` mod in MO2 for live tools. See `skyrim-live-game`. |
+| `devbench` | the RUNNING game: off-thread health, inspect (18 kinds), Scaleform `gfx`, SEH-guarded memory, console capture, Papyrus VM call, profiling, `capture`/`record`/`scenario` (DevBench) | `scripts\run_devbench.cmd` launches `%SKYRIM_TOOLS_HOME%\devbench\devbench-bridge.exe` (`setup.cmd -DevBench`, prefix `devbench_` in `skyrim-gateway`). Enable the `DevBench` mod in MO2. See `skyrim-live-game`. |
 
 The authoring skills (`spid-authoring`, `kid-authoring`, `skypatcher-authoring`, `open-animation-replacer`,
 `papyrus-reference`, `mutagen-reference`, `skse-plugin-authoring`) come from houseCARL (commit a4dc3ebe) and call
@@ -66,18 +67,21 @@ say so when a step cannot be done exactly.
 | `writes` (`apply`, `create`, ...) | never hand-write plugins; use SPID/KID/SkyPatcher INIs in a new MO2 mod folder |
 
 ## SkyrimTools scripts (`%SKYRIM_TOOLS_REPO%\scripts`)
-- `logs\crash_triage.py`, `logs\papyrus_triage.py`, `logs\skse_load_status.py`, `logs\mirror_logs.py` — crash, Papyrus and SKSE log triage: ranked signatures, error shapes, per-DLL status, an append-only log mirror.
-- `esp\espscan.py`, `esp\pexdis.py` — above. `esp\espdiff.py diff OLD NEW | summary PLUGIN...` — record-level diff of two plugins.
-- `save\ess_scan.py list|info|plugins|search|strings|forms ...` — read a `.ess` (SE/AE, header, plugin table, strings, FormIDs); `save\cosave_info.py COSAVE.skse [--chunks]` — SKSE co-save structure to JSON. Both read-only.
+- `logs\postmortem.py`, `logs\crash_triage.py`, `logs\papyrus_triage.py`, `logs\skse_load_status.py`, `logs\mirror_logs.py` — one-command session postmortem, crash/Papyrus/SKSE log triage, append-only log mirror.
+- `esp\espscan.py`, `esp\pexdis.py`, `esp\plugin_check.py`, `esp\mod_verify.py` — raw plugin reads, `.pex` disassembly, offline active load-order preflight (masters, slots, TES4 1.71), and 55-rule CodeHair package verification. `esp\espdiff.py diff OLD NEW | summary PLUGIN...` — record-level diff of two plugins.
+- `live\devbench.py` — stdlib loopback REST client for DevBench (`health --alive`, `inspect`, `memory`, `log`, `events`, `console --write`, `call`, `snapshot`/`diff`).
+- `save\ess_scan.py list|info|plugins|search|strings|forms ...` — read a `.ess` (SE/AE, header, plugin table, strings, FormIDs); `save\cosave_info.py COSAVE.skse [--chunks]` — SKSE co-save v1 plugin-block structure & diagnostics to JSON. Both read-only.
 - `re\*.py` — addrlib, thread_stacks, pdbsym, disasm_at, vtable_slot, calls_in, find_vcall, swf_as2, decomp,
   mcp_call, build_id_names: see `skyrim-reverse-engineering`.
 - `misc\merge_ini.py DIST DEPLOYED` — add the keys of a shipped ini missing from the deployed one, every existing value
   and line kept (the user tunes values in game; see `skyrim-modding-practices`).
+- `misc\archive_triage.py ARCHIVE...` — preview `.zip`/`.7z`/`.rar` changes against MO2 winners (or `--data`), flag outside-`Data/` paths, scan SKSE DLL exports/VR markers.
+- `misc\logging_registry.py scan|show|diff ...` — read-only inventory/diff of logging & debug switches (secrets redacted).
 - `misc\nexus_gql.py search|grep|mod|desc|files` — Nexus Mods lookups through the anonymous GraphQL API; see skill
   `nexus-api-search` (use it before WebFetch on nexusmods.com).
 - `misc\font_has.py FONT [hex codepoints]` — does a TTF/OTF have the glyphs (default: Cyrillic) — for FLICK/SkyUI fonts.
-- `run_sage_havok.cmd` — launcher for `SageHavokEditor` GUI. `run_skylink.cmd` — launcher for the `skylink` MCP server.
-- `logs\_paths.py` — module, not a CLI: finds the `Documents\My Games` folder, SE first (`SKYRIM_DOCUMENTS_DIR` overrides).
+- `run_sage_havok.cmd` — launcher for `SageHavokEditor` GUI. `run_skylink.cmd` / `run_devbench.cmd` — launchers for the `skylink` and `devbench` MCP servers.
+- `logs\_paths.py` — module, not a CLI: finds the `Documents\My Games` folder (runtime-aware via `SKYRIM_GAME_DIR`), plus `exe_version()`. `esp\_mo2.py` — shared MO2 profile/modlist helper module.
 - `papyrus\papyrusc.py compile|imports|headers|which` — Papyrus compiler driver: open-source papyrus-compiler
   (`%SKYRIM_TOOLS_HOME%\papyrus-compiler`, from setup) or the CK's PapyrusCompiler.exe, imports from the MO2 load
   order, vanilla headers generated from `Skyrim - Misc.bsa`; skill `papyrus-compiler`.

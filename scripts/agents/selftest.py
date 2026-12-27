@@ -43,8 +43,12 @@ SCRIPTS = {
     # these find the logs of this machine when called bare, so a bare run is machine-dependent
     "scripts/logs/crash_triage.py": None, "scripts/logs/papyrus_triage.py": None,
     "scripts/logs/skse_load_status.py": None, "scripts/logs/mirror_logs.py": None,
+    "scripts/logs/postmortem.py": None,
+    "scripts/esp/plugin_check.py": None, "scripts/esp/mod_verify.py": 2,
+    "scripts/misc/archive_triage.py": 2, "scripts/misc/logging_registry.py": 2,
+    "scripts/live/devbench.py": 2,
 }
-MODULES = {"scripts/re/skyrim_paths.py", "scripts/logs/_paths.py"}  # imported by scripts, not CLIs
+MODULES = {"scripts/re/skyrim_paths.py", "scripts/logs/_paths.py", "scripts/esp/_mo2.py"}  # imported by scripts, not CLIs
 NEEDS_VENV = {"scripts/re/calls_in.py", "scripts/re/disasm_at.py", "scripts/re/find_vcall.py", "scripts/re/vtable_slot.py"}
 # Shipped files allowed to carry a drive-letter path (maintainer defaults / an example in help text).
 ABS_PATH_OK = {"scripts/re/build_id_names.py", "scripts/agents/selftest.py"}
@@ -402,10 +406,24 @@ def t_saves(tmp):
     rc, out, err = py("scripts/save/ess_scan.py", "info", junk)
     expect(rc == 2, (out + err)[:300])
     skse = os.path.join(tmp, "Mini.skse")
-    open(skse, "wb").write(b"SKSE" + struct.pack("<IIIIIII", 1, 0x02000140, 0x01050610, 0, 0, 0, 0)
-                           + b"NGLP" + struct.pack("<II", 1, 0))
-    rc, out, err = py("scripts/save/cosave_info.py", skse)
-    expect(rc == 0 and '"chunkCount": 1' in out and '"PLGN"' in out, (out + err)[:600])
+    # SKSE v1 layout: 20-byte file header (1 plugin), 12-byte plugin header (1 chunk, 12 bytes), 12-byte PLGN chunk.
+    open(skse, "wb").write(
+        b"SKSE" + struct.pack("<IIII", 1, 0x02000140, 0x01050610, 1)
+        + struct.pack("<III", 0, 1, 12)
+        + b"NGLP" + struct.pack("<II", 1, 0)
+    )
+    rc, out, err = py("scripts/save/cosave_info.py", skse, "--chunks")
+    expect(rc == 0 and '"complete": true' in out and '"pluginCount": 1' in out
+           and '"chunkCount": 1' in out and '"PLGN"' in out, (out + err)[:800])
+    bad_skse = os.path.join(tmp, "Trunc.skse")
+    # Claims 2 chunks in plugin block, only 1 present -> structural damage must exit 1 even with partial JSON.
+    open(bad_skse, "wb").write(
+        b"SKSE" + struct.pack("<IIII", 1, 0x02000140, 0x01050610, 1)
+        + struct.pack("<III", 0, 2, 12)
+        + b"NGLP" + struct.pack("<II", 1, 0)
+    )
+    rc, out, err = py("scripts/save/cosave_info.py", bad_skse)
+    expect(rc == 1 and '"complete": false' in out and "truncated-chunk-header" in out, (out + err)[:800])
     open(skse, "wb").write(b"XXXXjunk")
     rc, out, err = py("scripts/save/cosave_info.py", skse)
     expect(rc == 2 and '"ok": false' in out, (out + err)[:300])
@@ -458,6 +476,13 @@ def t_logs(tmp):
                           " loaded correctly (handle 1)\n")
     rc, out, err = py("scripts/logs/skse_load_status.py", "--log", slog)
     expect(rc == 0 and "RESULT: OK (rows sum to 1 checked)" in out, (out + err)[-600:])
+
+    pm_env = dict(os.environ, PAPYRUS_LOG_DIR=tmp, SKSE_CRASH_DIR=crashes, SKSE_LOG_DIR=tmp)
+    rc, out, err = py("scripts/logs/postmortem.py", "--json", env=pm_env)
+    pm = json.loads(out) if rc == 0 else {}
+    expect(rc == 0 and pm.get("crash", {}).get("this_session") is True
+           and pm.get("papyrus", {}).get("error", {}).get("count") == 1
+           and pm.get("skse", {}).get("checked") == 1, (out + err)[-800:])
 
     game = os.path.join(tmp, "docs", "Skyrim Special Edition")
     os.makedirs(os.path.join(game, "SKSE"))
@@ -664,6 +689,210 @@ def t_pdbsym_static():
     if not pairs:
         raise Skip("no DLL+PDB next to this Python (covered by --live with re\\bins)")
     pdbsym_resolves(pairs[0][0])
+
+
+def tes4_file(version=1.70, flags=0, masters=()):
+    subs = [("HEDR", struct.pack("<fII", version, 0, 0x800))]
+    for m in masters:
+        subs.append(("MAST", m.encode("cp1252") + b"\0"))
+    return rec("TES4", 0, subs, flags=flags)
+
+
+@check("plugin_check: clean order, missing/order masters, TES4 1.71 BEES check on fake MO2")
+def t_plugin_check(tmp):
+    mo2 = os.path.join(tmp, "MO2")
+    game = os.path.join(tmp, "Game")
+    data = os.path.join(game, "Data")
+    prof = os.path.join(mo2, "profiles", "Test")
+    mod_bees = os.path.join(mo2, "mods", "BEES")
+    os.makedirs(data)
+    os.makedirs(prof)
+    os.makedirs(os.path.join(mod_bees, "SKSE", "Plugins"))
+    open(os.path.join(game, "SkyrimSE.exe"), "wb").write(b"MZ" + "ProductVersion".encode("utf-16-le") + b"\0\0"
+                                                         + "1.5.97".encode("utf-16-le") + b"\0\0")
+    open(os.path.join(mo2, "ModOrganizer.ini"), "w").write(
+        "[General]\ngamePath=@ByteArray(%s)\nselected_profile=@ByteArray(Test)\n" % game.replace("\\", "\\\\")
+    )
+    for base in ("Skyrim.esm", "Update.esm", "Dawnguard.esm", "HearthFires.esm", "Dragonborn.esm"):
+        open(os.path.join(data, base), "wb").write(tes4_file(1.70, flags=1))
+    open(os.path.join(data, "A.esp"), "wb").write(tes4_file(1.70, masters=["Skyrim.esm"]))
+    open(os.path.join(prof, "modlist.txt"), "w").write("# test\n-BEES\n")
+    open(os.path.join(prof, "plugins.txt"), "w").write("*A.esp\n")
+    env = dict(os.environ, SKYRIM_MO2_DIR=mo2, SKYRIM_GAME_DIR=game)
+    rc, out, err = py("scripts/esp/plugin_check.py", "--json", env=env)
+    expect(rc == 0 and json.loads(out)["findings"] == [], (out + err)[:600])
+
+    # Missing master + order violation
+    open(os.path.join(data, "B.esp"), "wb").write(tes4_file(1.70, masters=["Ghost.esp", "A.esp"]))
+    open(os.path.join(prof, "plugins.txt"), "w").write("*B.esp\n*A.esp\n")
+    rc, out, err = py("scripts/esp/plugin_check.py", "--json", env=env)
+    kinds = {f["kind"] for f in json.loads(out)["findings"]}
+    expect(rc == 1 and "master-missing" in kinds and "master-order" in kinds, (out + err)[:600])
+
+    # TES4 1.71 on SE 1.5.97 without and with BEES
+    open(os.path.join(data, "New171.esp"), "wb").write(tes4_file(1.71, flags=0x200, masters=["Skyrim.esm"]))
+    open(os.path.join(prof, "plugins.txt"), "w").write("*A.esp\n*New171.esp\n")
+    rc, out, err = py("scripts/esp/plugin_check.py", "--json", env=env)
+    kinds = {f["kind"] for f in json.loads(out)["findings"]}
+    expect(rc == 1 and "header-unsupported" in kinds, (out + err)[:600])
+    open(os.path.join(mod_bees, "SKSE", "Plugins", "BackportedESLSupport.dll"), "wb").write(b"MZ")
+    open(os.path.join(prof, "modlist.txt"), "w").write("# test\n+BEES\n")
+    rc, out, err = py("scripts/esp/plugin_check.py", "--json", env=env)
+    expect(rc == 0 and json.loads(out)["findings"] == [], (out + err)[:600])
+
+
+@check("archive_triage: zip preview, NEW/SAME, outside Data/, SKSE DLL export check")
+def t_archive_triage(tmp):
+    import zipfile
+    game = os.path.join(tmp, "Game")
+    data = os.path.join(game, "Data")
+    os.makedirs(data)
+    open(os.path.join(game, "SkyrimSE.exe"), "wb").write(b"MZ" + "ProductVersion".encode("utf-16-le") + b"\0\0"
+                                                         + "1.6.1170".encode("utf-16-le") + b"\0\0")
+    esp_bytes = tes4_file(1.70)
+    open(os.path.join(data, "Same.esp"), "wb").write(esp_bytes)
+    arc = os.path.join(tmp, "Mod.zip")
+    with zipfile.ZipFile(arc, "w") as zf:
+        zf.writestr("Data/Same.esp", esp_bytes)
+        zf.writestr("Data/New.esp", esp_bytes)
+        zf.writestr("SKSE/Plugins/Fake.dll", b"MZ\x00SKSEPlugin_Load\x00")
+        zf.writestr("enbseries/effect.fx", b"// fx")
+    env = dict(os.environ)
+    env.pop("SKYRIM_MO2_DIR", None)
+    rc, out, err = py("scripts/misc/archive_triage.py", arc, "--data", data, "--game-dir", game, env=env)
+    expect(rc == 0 and "SAME" in out and "NEW" in out and "outside Data/" in out
+           and "no SKSEPlugin_Version" in out and "accounting OK" in out, (out + err)[:1200])
+
+
+@check("logging_registry: scan, redaction, show, diff")
+def t_logging_registry(tmp):
+    game = os.path.join(tmp, "Game")
+    data = os.path.join(game, "Data")
+    skse = os.path.join(data, "SKSE", "Plugins")
+    src = os.path.join(data, "Scripts", "Source")
+    out1 = os.path.join(tmp, "reg1")
+    out2 = os.path.join(tmp, "reg2")
+    os.makedirs(skse)
+    os.makedirs(src)
+    open(os.path.join(skse, "Mod.ini"), "w").write("[Log]\nbDebugLogging=true\nsApiKey=secret123\nsLogPath=D:/x/y\n")
+    open(os.path.join(src, "Mod.psc"), "w").write("Scriptname Mod\nbool Property bTraceEnabled = true Auto\n")
+    rc, out, err = py("scripts/misc/logging_registry.py", "scan", "--game-root", game, "--out", out1)
+    expect(rc == 0 and os.path.isfile(os.path.join(out1, "registry.json")), (out + err)[:600])
+    reg_text = open(os.path.join(out1, "registry.json"), encoding="utf-8").read()
+    expect("bDebugLogging" in reg_text and "bTraceEnabled" in reg_text
+           and "secret123" not in reg_text and "[redacted-string]" in reg_text, reg_text[:800])
+    rc, out, err = py("scripts/misc/logging_registry.py", "show", os.path.join(out1, "registry.json"),
+                      "--query", "DebugLogging")
+    expect(rc == 0 and json.loads(out)["matched"] == 1, (out + err)[:400])
+    open(os.path.join(skse, "Mod.ini"), "w").write("[Log]\nbDebugLogging=false\nsApiKey=secret123\n")
+    rc, out, err = py("scripts/misc/logging_registry.py", "scan", "--game-root", game, "--out", out2)
+    expect(rc == 0, (out + err)[:400])
+    rc, out, err = py("scripts/misc/logging_registry.py", "diff", os.path.join(out1, "registry.json"),
+                      os.path.join(out2, "registry.json"))
+    expect(rc == 0 and len(json.loads(out)["changed"]) >= 1, (out + err)[:600])
+
+
+@check("mod_verify: rules list, synthetic staged package verify, refuses Data dir")
+def t_mod_verify(tmp):
+    rc, out, err = py("scripts/esp/mod_verify.py", "rules")
+    expect(rc == 0 and len([l for l in out.splitlines() if "CH-" in l]) >= 50, (out + err)[:600])
+    pkg = os.path.join(tmp, "MyModPkg")
+    os.makedirs(os.path.join(pkg, "Scripts", "Source"))
+    open(os.path.join(pkg, "MyMod.esp"), "wb").write(tes4_file(1.70, masters=["Skyrim.esm"]))
+    open(os.path.join(pkg, "Scripts", "Source", "MyMod.psc"), "w").write("Scriptname MyMod extends Quest\n")
+    outdir = os.path.join(tmp, "verify_out")
+    rc, out, err = py("scripts/esp/mod_verify.py", "verify", pkg, "--out", outdir, "--target", "se")
+    expect(rc in (0, 1, 3) and os.path.isfile(os.path.join(outdir, "report.json"))
+           and os.path.isfile(os.path.join(outdir, "report.md")) and "CH-SCR-001" in out,
+           "rc=%d %s" % (rc, (out + err)[:800]))
+    bad_pkg = os.path.join(tmp, "Data")
+    os.makedirs(bad_pkg)
+    rc, out, err = py("scripts/esp/mod_verify.py", "verify", bad_pkg, "--out", os.path.join(tmp, "bad_out"),
+                      "--target", "se")
+    expect(rc == 2, "expected refusal on Data dir, got rc=%d %s" % (rc, (out + err)[:400]))
+
+
+@check("devbench: loopback mock health, write gate, console capture=true, snapshot/diff")
+def t_devbench(tmp):
+    import http.server
+    state = {"frame": 100, "hp": 100, "last_console": None}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_a):
+            pass
+
+        def _send(self, code, obj):
+            body = json.dumps(obj).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path == "/api/health":
+                state["frame"] += 1
+                self._send(200, {"ok": True, "frame": state["frame"], "lastTaskFrame": state["frame"],
+                                 "pendingTasks": 0, "pid": 4242, "exe": "SkyrimSE.exe", "vr": False,
+                                 "lastLifecycle": "postLoadGame"})
+            elif self.path == "/api/tools":
+                self._send(200, {"tools": [{"name": "inspect", "readOnly": True, "description": "Inspect"}]})
+            elif self.path.startswith("/api/events"):
+                self._send(200, {"headSeq": 1, "events": []})
+            else:
+                self._send(404, {"error": "not found"})
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            args = json.loads(self.rfile.read(length) or b"{}")
+            if self.path == "/api/tool/inspect":
+                kind = args.get("kind")
+                if kind == "state":
+                    self._send(200, {"playerLoaded": True, "frame": state["frame"], "pid": 4242})
+                elif kind == "player":
+                    self._send(200, {"name": "Hero", "actorValues": {"health": {"current": state["hp"], "max": 100}}})
+                elif kind == "inventory":
+                    self._send(200, {"items": []})
+                elif kind == "quests":
+                    self._send(200, {"quests": []})
+                elif kind == "effects":
+                    self._send(200, {"activeEffects": []})
+                else:
+                    self._send(404, {"error": "unknown kind"})
+            elif self.path == "/api/tool/console":
+                state["last_console"] = args
+                self._send(200, {"lines": ["GetActorValue: Health >> %d.00" % state["hp"]]})
+            else:
+                self._send(404, {"error": "unknown tool"})
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        url = "http://127.0.0.1:%d" % port
+        rc, out, err = py("scripts/live/devbench.py", "--url", url, "--pid", "4242", "health", "--alive")
+        expect(rc == 0 and '"state": "running"' in out, (out + err)[:600])
+        rc, out, err = py("scripts/live/devbench.py", "--url", url, "tools")
+        expect(rc == 0 and "inspect" in out, (out + err)[:400])
+        rc, out, err = py("scripts/live/devbench.py", "--url", url, "console", "tgm")
+        expect(rc == 2 and "--write" in err, (out + err)[:400])
+        rc, out, err = py("scripts/live/devbench.py", "--url", url, "console", "player.getav health", "--write")
+        expect(rc == 0 and state["last_console"] and state["last_console"].get("capture") is True, (out + err)[:400])
+        s1 = os.path.join(tmp, "s1.json")
+        s2 = os.path.join(tmp, "s2.json")
+        rc, out, err = py("scripts/live/devbench.py", "--url", url, "snapshot", s1)
+        expect(rc == 0 and os.path.isfile(s1), (out + err)[:400])
+        rc, out, err = py("scripts/live/devbench.py", "--url", url, "diff", s1, s1)
+        expect(rc == 0 and "0 difference(s)" in out, (out + err)[:400])
+        state["hp"] = 50
+        rc, out, err = py("scripts/live/devbench.py", "--url", url, "snapshot", s2)
+        expect(rc == 0 and os.path.isfile(s2), (out + err)[:400])
+        rc, out, err = py("scripts/live/devbench.py", "--url", url, "diff", s1, s2)
+        expect(rc == 1 and "health.current: 100 -> 50" in out, (out + err)[:600])
+    finally:
+        srv.shutdown()
+        srv.server_close()
 
 
 def entry_rva(dll):
@@ -970,7 +1199,8 @@ def t_net_nexus():
 
 
 STATIC = [t_compile, t_inventory, t_help, t_ps, t_eol, t_json, t_skills, t_indexes, t_links, t_abs_paths, t_documented,
-          t_id_table, t_espscan, t_espdiff, t_saves, t_logs, t_merge_ini, t_font, t_swf, t_build_ids, t_threads, t_papyrusc, t_pdbsym_static]
+          t_id_table, t_espscan, t_espdiff, t_saves, t_logs, t_merge_ini, t_font, t_swf, t_build_ids, t_threads, t_papyrusc, t_pdbsym_static,
+          t_plugin_check, t_archive_triage, t_logging_registry, t_mod_verify, t_devbench]
 LIVE = [t_live_esp, t_live_pex, t_live_swf, t_live_addrlib, t_live_venv, t_live_pdbsym, t_live_housecarl, t_live_ghidra,
         t_live_gateway, t_live_skylink, t_live_papyrus, t_live_doctor]
 NET = [t_net_nexus]

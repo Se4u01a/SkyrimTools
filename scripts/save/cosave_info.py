@@ -1,25 +1,34 @@
-"""Survey an SKSE co-save (.skse / .skseco) structurally and print JSON: header fields, then a chunk inventory.
+"""Survey an SKSE co-save (.skse / .skseco) structurally and print JSON: header, plugin blocks, chunk inventory.
 
-Ported from skyrim-ai-assistant-toolkit (c) 2026 WingedGuardian, MIT License.
-READ-ONLY: never writes a co-save. This is a survey of the chunk STRUCTURE - magic, versions and the
-{opcode, version, length} walk - not a decoder of each chunk's payload (those are per-plugin and several
-are undocumented). The walk resyncs when it desyncs (it scans forward to the next plausible opcode) and
-reports how much of the file it covered, so a partial view is never passed off as a complete one.
+Adapted from skyrim-ai-assistant-toolkit (c) 2026 WingedGuardian, MIT License.
+READ-ONLY: never writes a co-save. Walks the SKSE serialization v1 layout:
+  20-byte file header   : magic ("SKSE"), formatVersion (1), skseVersion, runtimeVersion, declaredPluginCount
+  per-plugin block      : uid (u32), declaredChunkCount (u32), length (u32), followed by length payload bytes
+  chunks inside plugin  : opcode (u32), version (u32), length (u32), followed by length payload bytes
 
-python cosave_info.py COSAVE.skse              header fields + inventory (count and bytes per opcode)
-python cosave_info.py COSAVE.skse --chunks     also list every chunk, in file order
+Reports structural diagnostics explicitly (truncated headers/payloads, chunks outside plugin bounds, unaccounted
+bytes, plugin count mismatch, trailing file bytes, file changed during read). Incomplete structure returns exit 1
+with partial JSON even when byte coverage is high.
+
+python cosave_info.py COSAVE.skse              header, plugin blocks summary + inventory (count/bytes per opcode)
+python cosave_info.py COSAVE.skse --chunks     also list every chunk inside each plugin block
 python cosave_info.py COSAVE.skse --top 5      inventory: only the five largest opcodes
 
 The inventory says WHICH mods stashed co-save data and HOW MUCH: REGS/PLGN/REGE are SKSE's own
 registrations, JSTR is JContainers, STRV/STFV/STRL are PapyrusUtil StorageUtil, P3PE is po3's extender;
 any other opcode is mod-specific and is reported raw, by size, for the load order's owner to identify.
 
-Exit: 0 parsed, coverage high enough to trust - 1 parsed, but coverage under 90% or no chunk found, so
-the totals are indicative only - 2 not a co-save, or usage.
+Exit: 0 parsed and structurally complete - 1 parsed, but incomplete/damaged (inspect diagnostics) -
+      2 not a co-save, unreadable, or usage.
 """
 import json
+import os
 import struct
 import sys
+
+FILE_HEADER = struct.Struct("<4sIIII")
+PLUGIN_HEADER = CHUNK_HEADER = struct.Struct("<III")
+FORMAT_VERSION = 1
 
 LEGEND = {
     "PLGN": "plugin list (load order at save time)",
@@ -36,84 +45,171 @@ LEGEND = {
     "STRL": "PapyrusUtil StorageUtil data (likely)",
     "P3PE": "PO3 Papyrus Extender state (likely)",
 }
-HEADER_SIZE = 32               # "SKSE", seven uint32 fields, then the chunks
-MAX_CHUNKS = 100000            # a crafted file must not turn the walk into an endless list
 
 
 class CosaveError(ValueError):
     """The input is not a co-save this tool can walk; the message says what it found instead."""
 
 
+def opcode_name(value):
+    fourcc = value.to_bytes(4, "big")
+    if all(0x20 <= char <= 0x7E for char in fourcc):
+        return fourcc.decode("ascii")
+    return "0x%08x" % value
+
+
+def read_plugin(stream, number, file_size, diagnostics, with_chunks):
+    offset = stream.tell()
+    raw = stream.read(PLUGIN_HEADER.size)
+    if len(raw) != PLUGIN_HEADER.size:
+        diagnostics.append({"code": "truncated-plugin-header", "offset": offset, "plugin": number})
+        return None, 0, []
+
+    uid, declared_chunks, length = PLUGIN_HEADER.unpack(raw)
+    end = stream.tell() + length
+    covered = PLUGIN_HEADER.size
+    chunks = []
+    plugin = {
+        "uid": "0x%08x" % uid,
+        "uidTag": opcode_name(uid),
+        "offset": offset,
+        "declaredChunkCount": declared_chunks,
+        "length": length,
+    }
+    available_end = min(end, file_size)
+    if end > file_size:
+        diagnostics.append({"code": "truncated-plugin-payload", "offset": offset, "plugin": number})
+    for _ in range(declared_chunks):
+        chunk_offset = stream.tell()
+        if chunk_offset + CHUNK_HEADER.size > available_end:
+            diagnostics.append({
+                "code": "truncated-chunk-header",
+                "offset": chunk_offset,
+                "plugin": number,
+            })
+            break
+        raw = stream.read(CHUNK_HEADER.size)
+        if len(raw) != CHUNK_HEADER.size:
+            diagnostics.append({
+                "code": "truncated-chunk-header",
+                "offset": chunk_offset,
+                "plugin": number,
+            })
+            break
+        opcode, version, chunk_length = CHUNK_HEADER.unpack(raw)
+        chunk_end = stream.tell() + chunk_length
+        if chunk_end > available_end:
+            diagnostics.append({
+                "code": "chunk-outside-plugin",
+                "offset": chunk_offset,
+                "plugin": number,
+            })
+            break
+        chunks.append({
+            "opcode": opcode_name(opcode),
+            "version": version,
+            "length": chunk_length,
+            "offset": chunk_offset,
+        })
+        covered += CHUNK_HEADER.size + chunk_length
+        stream.seek(chunk_end)
+    else:
+        if stream.tell() < available_end:
+            diagnostics.append({
+                "code": "unaccounted-plugin-bytes",
+                "offset": stream.tell(),
+                "plugin": number,
+                "length": available_end - stream.tell(),
+            })
+
+    stream.seek(available_end)
+    plugin["chunkCount"] = len(chunks)
+    plugin["payloadBytes"] = covered - PLUGIN_HEADER.size - len(chunks) * CHUNK_HEADER.size
+    if with_chunks:
+        plugin["chunks"] = chunks
+    return plugin, covered, chunks
+
+
 def survey(path, with_chunks=False, top=0):
     """Read the co-save and return the report as a dict; raises CosaveError on anything unusable."""
     try:
-        with open(path, "rb") as fh:
-            data = fh.read()
+        stream = open(path, "rb")
     except OSError as exc:
         raise CosaveError("cannot read %s: %s" % (path, exc))
-    size = len(data)
-    if size < HEADER_SIZE:
-        raise CosaveError("%s is %d byte(s), too short for a co-save header" % (path, size))
-    if data[:4] != b"SKSE":
-        raise CosaveError("not an SKSE co-save: magic is %r, not b'SKSE'" % (data[:4],))
-    u32 = lambda o: struct.unpack_from("<I", data, o)[0]
+    with stream:
+        before = os.fstat(stream.fileno())
+        size = before.st_size
+        raw = stream.read(FILE_HEADER.size)
+        if size < 4 or raw[:4] != b"SKSE":
+            raise CosaveError("not an SKSE co-save: magic is %r, not b'SKSE'" % (raw[:4],))
+        if len(raw) != FILE_HEADER.size:
+            raise CosaveError("%s is %d byte(s), too short for a co-save header" % (path, size))
+        _, format_version, skse_version, runtime_version, declared_plugins = FILE_HEADER.unpack(raw)
+        if format_version != FORMAT_VERSION:
+            raise CosaveError("unsupported SKSE serialization format: %d" % format_version)
 
-    def opcode(offset):
-        """Stored little-endian, so the human form is the byte order reversed."""
-        return data[offset:offset + 4][::-1].decode("latin-1")
-
-    def printable(offset):
-        return offset + 4 <= size and all(0x20 <= c <= 0x7E for c in data[offset:offset + 4])
-
-    report = {"ok": True, "op": "cosave-info", "path": path, "size": size, "magic": "SKSE",
-              "formatVersion": u32(4), "skseVersion": "0x%08x" % u32(8),
-              "runtimeVersion": "0x%08x" % u32(12),
-              "headerFields": [u32(16), u32(20), u32(24), u32(28)]}
-    off, chunks, resyncs = HEADER_SIZE, [], 0
-    while off + 12 <= size:
-        if not printable(off) or off + 12 + u32(off + 8) > size:
-            # Desync: scan forward for the next plausible opcode, and say that it happened.
-            nxt, found = off + 1, False
-            while nxt + 12 <= size:
-                if printable(nxt) and nxt + 12 + u32(nxt + 8) <= size and u32(nxt + 8) < size:
-                    off, found = nxt, True
-                    resyncs += 1
-                    break
-                nxt += 1
-            if not found:
+        diagnostics = []
+        plugins = []
+        all_chunks = []
+        covered = FILE_HEADER.size
+        for number in range(declared_plugins):
+            plugin, plugin_covered, chunks = read_plugin(stream, number, size, diagnostics, with_chunks)
+            if plugin is None:
                 break
-        chunks.append((opcode(off), u32(off + 4), u32(off + 8), off))
-        if len(chunks) > MAX_CHUNKS:
-            raise CosaveError("%s: more than %d chunks, so this is not the flat chunk layout" % (path, MAX_CHUNKS))
-        off += 12 + chunks[-1][2]
+            plugins.append(plugin)
+            all_chunks.extend(chunks)
+            covered += plugin_covered
+        if len(plugins) != declared_plugins:
+            diagnostics.append({
+                "code": "plugin-count-mismatch",
+                "expected": declared_plugins,
+                "read": len(plugins),
+            })
+        if stream.tell() < size:
+            diagnostics.append({
+                "code": "trailing-file-bytes",
+                "offset": stream.tell(),
+                "length": size - stream.tell(),
+            })
+        after = os.fstat(stream.fileno())
+        if (after.st_size, after.st_mtime_ns) != (size, before.st_mtime_ns):
+            diagnostics.append({"code": "file-changed-during-read"})
 
     totals = {}
-    for op, _version, length, _offset in chunks:
-        entry = totals.setdefault(op, {"count": 0, "bytes": 0})
+    for chunk in all_chunks:
+        op = chunk["opcode"]
+        entry = totals.setdefault(op, {
+            "opcode": op,
+            "count": 0,
+            "bytes": 0,
+            "meaning": LEGEND.get(op, ""),
+        })
         entry["count"] += 1
-        entry["bytes"] += length
-    inventory = [{"opcode": op, "count": value["count"], "bytes": value["bytes"],
-                  "meaning": LEGEND.get(op, "")}
-                 for op, value in sorted(totals.items(), key=lambda kv: -kv[1]["bytes"])]
+        entry["bytes"] += chunk["length"]
+    inventory = sorted(totals.values(), key=lambda item: -item["bytes"])
     if top > 0:
         inventory = inventory[:top]
-    covered = sum(12 + chunk[2] for chunk in chunks)
-    report.update({
-        "chunkCount": len(chunks),
+    return {
+        "ok": True,
+        "op": "cosave-info",
+        "path": path,
+        "size": size,
+        "magic": "SKSE",
+        "formatVersion": format_version,
+        "skseVersion": "0x%08x" % skse_version,
+        "runtimeVersion": "0x%08x" % runtime_version,
+        "declaredPluginCount": declared_plugins,
+        "pluginCount": len(plugins),
+        "plugins": plugins,
+        "chunkCount": len(all_chunks),
         "distinctOpcodes": len(totals),
-        "resyncs": resyncs,
-        "walkEnd": off,
-        "bytesCovered": covered + HEADER_SIZE,
-        "coveragePct": round(min(100.0, 100.0 * (covered + HEADER_SIZE) / size), 1),
+        "bytesCovered": covered,
+        "coveragePct": round(100.0 * covered / size, 1) if size else 0.0,
         "inventory": inventory,
-        "note": "structural survey; decoding a chunk's payload (StorageUtil/JContainers values, the PLGN "
-                "mod list) is a separate job. resyncs>0 means a nested boundary the flat walk skipped, so "
-                "the opcode and size totals stay indicative.",
-    })
-    if with_chunks:
-        report["chunks"] = [{"opcode": op, "version": version, "length": length, "offset": offset}
-                            for op, version, length, offset in chunks]
-    return report
+        "complete": not diagnostics,
+        "diagnostics": diagnostics,
+        "note": "Structural survey only. Payload contents and plugin identity depend on the writer.",
+    }
 
 
 def usage_error(message):
@@ -159,15 +255,15 @@ def main(argv):
         return usage_error("name one co-save file")
     try:
         report = survey(path, with_chunks, top)
-    except (CosaveError, struct.error) as exc:
+    except (CosaveError, struct.error, OSError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
         return 2
     print(json.dumps(report, indent=2, ensure_ascii=False))
-    # Three outcomes, not two: a caller that gates on the exit code alone must not read a file the walk
-    # could not follow as a clean survey. 1 means "parsed, but the totals are not a complete picture".
-    if report["coveragePct"] < 90 or report["chunkCount"] == 0:
-        print(json.dumps({"warning": "low coverage or no chunk parsed: the inventory above is a partial "
-                                     "view, not a complete one"}), file=sys.stderr)
+    if not report["complete"]:
+        print(json.dumps({"warning": "incomplete co-save structure; inspect diagnostics"}), file=sys.stderr)
+        return 1
+    if report["declaredPluginCount"] > 0 and report["chunkCount"] == 0:
+        print(json.dumps({"warning": "no chunks parsed inside declared plugin blocks"}), file=sys.stderr)
         return 1
     return 0
 

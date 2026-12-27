@@ -83,15 +83,15 @@ give it, rather than inferring it from byte counts.
 
 ## The co-save (`.skse`)
 
-- SKSE gives each plugin a chunk in the co-save. `python scripts\save\cosave_info.py COSAVE.skse` prints a **read-only**
-  JSON survey: the header fields and a per-opcode chunk inventory (count and total bytes). `--chunks` lists every chunk
-  in file order, `--top 5` limits the inventory to the five largest opcodes. It never writes.
-
-
-- The walk is `{u32 type, u32 version, u32 length}` per chunk; it resynchronises after a desync and **reports its
-  coverage**. Exit 1 means coverage under 90 % (or no chunk found), so the totals are indicative only — say that rather
-  than quoting them as complete. It does **not** decode the plugin-internal format inside a chunk; that is undocumented
-  per plugin.
+- SKSE gives each plugin a block in the co-save. `python scripts\save\cosave_info.py COSAVE.skse` prints a **read-only**
+  JSON survey using the real SKSE serialization v1 layout: 20-byte header (`formatVersion`, `skseVersion`,
+  `runtimeVersion`, `declaredPluginCount`), per-plugin blocks (`uid`, `uidTag`, `declaredChunkCount`, `chunkCount`,
+  `length`, `payloadBytes`), and aggregate per-opcode inventory (count and total bytes). `--chunks` lists every chunk
+  inside each plugin block, `--top 5` limits the inventory to the five largest opcodes. It never writes.
+- Structural damage is reported in `diagnostics` (`truncated-plugin-header`, `truncated-plugin-payload`,
+  `truncated-chunk-header`, `chunk-outside-plugin`, `unaccounted-plugin-bytes`, `plugin-count-mismatch`,
+  `trailing-file-bytes`, `file-changed-during-read`) and exits **1** with `complete: false` even when byte coverage is
+  high (partial JSON is still printed). It does **not** decode plugin-internal chunk payloads.
 - Opcodes it names: `REGS`/`PLGN`/`REGE` are SKSE's own registrations, `JSTR` is JContainers, `STRV`/`STFV`/`STRL` are a
   StorageUtil-style API, `P3PE` is a Papyrus extender. Anything else is mod-specific and is reported raw, by size, for
   the load order's owner to identify.

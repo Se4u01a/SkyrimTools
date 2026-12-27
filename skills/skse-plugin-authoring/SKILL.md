@@ -45,9 +45,10 @@ point, and the reference list below says which files that job touches.
 - **(c) Audit or explain an existing plugin** — someone else's repo, or a DLL already sitting in the
   load order. **No toolchain gate**: this is reading, not building. `housecarl_skse` finds the DLL,
   the mod that wins the VFS for it, and the static manifest the SKSE loader itself reads.
-- **(d, deferred) Port someone else's old plugin across runtimes** — an SE-only DLL's source dragged
-  up to SE+AE+VR. **This skill does not do it.** Say so plainly rather than improvising: it can
-  author fresh multi-runtime code and read the existing plugin, but a port procedure is not here.
+- **(d) Port someone else's plugin across runtimes** — this skill does not carry a C++ refactor guide
+  for arbitrary third-party repos, but check `skyrim-engine-knowledge` -> `references/porting-to-ae.md`
+  (SE 1.5.97 -> AE 1.6+/1.7+, GOG 1.6.1179, old-CommonLib migration stage, exact-version FOMODs) and
+  `references/porting-to-vr.md` for the structured porting checklists.
 
 ## Step 0 — the toolchain gate (jobs a and b)
 
@@ -125,7 +126,7 @@ Int Function CountRefs() global native
 Then compile the consumer `.psc` with `housecarl_compile_script`, never a hand-rolled
 `PapyrusCompiler.exe` call — it quotes spaced paths and will not touch originals.
 
-## The references — nine files, read the ones your job touches
+## The references — ten files, read the ones your job touches
 
 Each reference is self-contained and opens with its own contents list. Read for the job, not front to
 back.
@@ -149,6 +150,9 @@ back.
   discriminators and the rejection table (exact `skse64.log` strings → fix).
 - Read `references/plugin-dissection.md` for job (c), beside `housecarl_skse` for a DLL already in
   the order: the five-lens read of an unfamiliar plugin and the DLL-name → mod attribution seam.
+- Read `references/devbench-integration.md` when exposing a plugin's own live tools/events/probes
+  through DevBench's LGPL C-ABI (`DevBenchAPI.h`, `kDataLoaded` timing, listener-thread rule,
+  `GetBuildNumber()` gates) or logging a `sizeof`/`offsetof` build fingerprint.
 
 ## Common mistakes, and the rule that replaces each
 

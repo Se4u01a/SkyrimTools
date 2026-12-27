@@ -39,6 +39,10 @@ Source: direct experience in the source project — the lobotomy approach is con
 
 ## Updating or adding mods on an existing save: the safety rubric
 
+> **Live-save file handle hazard (Windows):** While Skyrim is running and saving, **any** handle opened on a live
+> `.ess` filename — even metadata probes such as `os.stat()` or scanners reading the active save directory — can
+> cause Skyrim's atomic `X.ess.tmp` -> `X.ess` rename to fail. Do not scan or watch live saves mid-save.
+
 **Classify every update by what it CHANGES, never by what the mod "is".** A "DLL mod" that also ships `.pex` files is a
 script update; a "texture mod" that ships a plugin is a plugin update. Open the archive, sort its files into the rows
 below, and the riskiest row present sets the verdict.

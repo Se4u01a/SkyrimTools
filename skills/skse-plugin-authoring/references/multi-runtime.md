@@ -521,6 +521,22 @@ a sample that compiles is not a sample that's NG. Beyond these, CharmedBaryon's 
 is frozen: the NG wiki is CharmedBaryon-era prose, useful as documentation, but where it disagrees with
 `alandtse/CommonLibVR` code, the code wins — the same "compiled code over prose" rule the FLAT correction rests on.
 
+### Recent rebuild & packaging traps (MEASURED on AE 1.7.104)
+
+- **CommonLibSSE-NG 14.x / 15.x API breaks:** do not define `UNICODE` (call `GetModuleHandleW` directly for wide
+  literals); include `NOMINMAX` before `RE/Skyrim.h`; `ActorValueOwner::RestoreActorValue(modifier, av, v)` is
+  removed (use virtual `ModActorValue(modifier, av, v)`); `RE::DebugNotification` is removed (use
+  `RE::SendHUDMessage::ShowHUDMessage`).
+- **Manual `cmake --install` (without vcpkg):** omits `cmake/CommonLibSSE.cmake` (defines `add_commonlibsse_plugin`)
+  and the generated config omits `find_dependency(directxtk)`. Copy the `.cmake` file into `lib/cmake/CommonLibSSE/`
+  and add `find_dependency(directxtk CONFIG)` before the targets include. Configure flat-only builds with
+  `-DENABLE_SKYRIM_VR=OFF -DBUILD_TESTS=OFF` if `extern/openvr` is empty.
+- **Post-build deploy trap:** many mods' `CMakeLists.txt` run `copy_if_different` straight into `$SKYRIM_MODS_FOLDER`
+  / `$SKYRIM_FOLDER`. Unset those env vars before configuring/building so a build never mutates a live install.
+- **Steam 1.6.1170 `SkyrimSE.exe` is SteamStub-encrypted** (`.text` is noise), so code diffs require an unpacked copy.
+  For hardcoded-RVA ports, map Format 2 (1.6.1170) offset -> ID -> Format 5 offset (Format 5 stores `uint32 rva[id]`
+  starting at file offset 96).
+
 ## Not yet verified in-game
 
 Everything above is grounded in NG's primary source (headers, `.cpp` bodies, the bundled `ng/CLAUDE.md`), and

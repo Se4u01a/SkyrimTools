@@ -66,6 +66,14 @@ func runFake(mode string) int {
 		func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
 			return nil, nil, fmt.Errorf("Cannot connect to Skyrim. Make sure the game is running with SKSE")
 		})
+	mcp.AddTool(s, &mcp.Tool{Name: "fake_register", Description: "adds a dynamic tool after start"},
+		func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
+			mcp.AddTool(s, &mcp.Tool{Name: "fake_dynamic", Description: "registered at runtime"},
+				func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
+					return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "dynamic ok"}}}, nil, nil
+				})
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "registered"}}}, nil, nil
+		})
 	if err := s.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
 		return 1
 	}
@@ -227,7 +235,7 @@ func TestSharedBackendAndPrefix(t *testing.T) {
 	if err := json.Unmarshal([]byte(text(call(t, a, "gateway_status", nil))), &st); err != nil {
 		t.Fatal(err)
 	}
-	if st.Sessions != 2 || len(st.Backends) != 1 || st.Backends[0].State != backend.Ready || st.Backends[0].Tools != 4 {
+	if st.Sessions != 2 || len(st.Backends) != 1 || st.Backends[0].State != backend.Ready || st.Backends[0].Tools != 5 {
 		t.Errorf("status: %+v", st)
 	}
 }
@@ -430,5 +438,19 @@ func TestNameCollision(t *testing.T) {
 	}
 	if r := d.routes["b_fake_echo"]; r.b == nil || r.b.Name != "b" || r.name != "fake_echo" {
 		t.Errorf("b_fake_echo routes to %+v", r)
+	}
+}
+
+// A downstream tools/list_changed notification triggers a forced refresh so dynamic tools appear with the prefix.
+func TestDynamicToolsListChanged(t *testing.T) {
+	h := start(t, t.TempDir(), "ok")
+	cs := h.client(nil)
+	waitTools(t, cs, "f_register")
+	if res := call(t, cs, "f_register", nil); res.IsError {
+		t.Fatalf("f_register failed: %s", text(res))
+	}
+	waitTools(t, cs, "f_dynamic")
+	if res := call(t, cs, "f_dynamic", nil); res.IsError || text(res) != "dynamic ok" {
+		t.Fatalf("f_dynamic: %q", text(res))
 	}
 }

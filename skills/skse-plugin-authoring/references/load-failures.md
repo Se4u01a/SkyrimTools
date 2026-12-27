@@ -96,12 +96,12 @@ Grouped by the stage that emits them. "In popup?" tells you whether the user als
 |---|---|---|---|---|
 | scan | `couldn't load plugin` + Win32 code | yes | corrupt DLL (failed even as a resource) | reinstall the plugin |
 | scan | `LE plugin cannot be used with SE` | yes | a 32-bit Oldrim/LE DLL | get the SE/AE build |
-| scan | `no version data` | **no — silent skip** | (a) an SE-era Query-only plugin under AE SKSE; (b) a non-plugin helper DLL sitting in Plugins/ | (a) update the plugin; (b) ignore it |
+| scan | `no version data` | **no — silent skip** | (a) an SE-era Query-only plugin under AE SKSE; (b) another mod bundles an older copy of the same DLL name winning by MO2 priority (e.g. pre-AE `PapyrusUtil.dll`); (c) a non-plugin helper DLL sitting in Plugins/ | (a/b) search all `mods/` copies, inspect exports (`llvm-readobj --coff-exports`) and `SKSEPlugin_Version` bytes (`+0x304` `versionIndependenceEx`, `+0x308` `versionIndependence`), and hide/remove the outdated duplicate; (c) ignore it |
 | scan | `disabled, bad version data` | yes | zeroed version struct (`dataVersion == 0`) | plugin author bug |
 | scan | `disabled, no name specified` | yes | empty name field | plugin author bug |
 | scan | `disabled, unsupported version independence method` | yes | unknown version-independence bits — plugin built for a **future** SKSE API | update SKSE |
 | scan | `disabled, address library needs to be updated` | yes + a dedicated Address-Library prompt (Nexus 32444) | plugin declared Address Library, but `versionlib-<M>-<m>-<b>-0.bin` for **this exact runtime** is absent | install/update Address Library for the runtime |
-| scan | `disabled, only compatible with versions earlier than 1.6.629` | yes | version-independent plugin on runtime ≥1.6.629 that declared neither post-629 structs nor no-structs | update the plugin (author adds the right struct flag) |
+| scan | `disabled, only compatible with versions earlier than 1.6.629` | yes | version-independent plugin on runtime ≥1.6.629 that declared neither post-629 structs nor no-structs — e.g. built with `add_commonlibsse_plugin(... STRUCT_DEPENDENT)`, which emits `versionIndependenceEx = 0x2` / `versionIndependence = 0x1` instead of `0x3` / `0x1` (`StructsPost629`) | update the plugin (plugins using `RUNTIME_DATA_ACCESSOR`s should keep the default version-independent flags) |
 | scan | `disabled, incompatible with current version of the game` | yes | an exact-version-list plugin whose list didn't match — **including a GOG/Epic build whose store sub-nibble differs from a Steam-built list** | update the plugin for this runtime, or switch it to Address Library |
 | scan | `disabled, requires newer script extender` | yes | plugin's minimum SKSE version exceeds the running one | update SKSE |
 | scan | `disabled, fatal error occurred while checking plugin compatibility` | yes | an exception during the check (garbage struct) | plugin author bug |

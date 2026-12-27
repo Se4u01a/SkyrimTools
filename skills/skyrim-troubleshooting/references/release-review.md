@@ -14,7 +14,8 @@ behaviour the author observed in game for this version.
 ## The rules
 
 1. **Read-only review.** While reviewing, change nothing in the mod, the game install or the package — no fixes, no
-   cleanups, no "while I'm here". Exports and decompiles for reading go to a scratch folder.
+   cleanups, no "while I'm here". Exports, decompiles, and reproductions go to a scratch folder; keep installers and
+   deployment tools outside the review.
 2. **Every finding goes to the author, including definite ones.** No silent fixes, and no finding dropped because it was
    judged minor.
 3. **What the author saw in game outranks the reviewer's reading of the files — for what they actually saw.** If the code
@@ -79,20 +80,30 @@ treated as in-diff.
 
 ## Phase 3 — the checklist (only the rows the diff touches)
 
+Start with the automated 55-rule read-only check (CodeHair, vendored in `vendor/codehair/`, stdlib Python 3.10+):
+
+```powershell
+python scripts\esp\mod_verify.py verify <package.zip|staged-folder> --out <scratch>\verify --target se|ae|vr|le
+```
+
+Pass `--baseline <SHIPPED-MANIFEST.json>` (created with `manifest`) to scope findings to the release diff. Never point
+`mod_verify.py` at a game install or a folder named `Data`.
+
 | Check | How |
 |---|---|
-| Shipped `.pex` matches the `.psc` it claims to be | disassemble the shipped `.pex` and compare with the source |
+| Automated package/plugin/script/secret gate | `mod_verify.py verify` above (`report.json` + `report.md`; 55 rules, exit 1 = findings, exit 4 = incomplete) |
+| Shipped `.pex` matches the `.psc` it claims to be | disassemble the shipped `.pex` and compare with the source (`mod_verify.py` checks with Champollion when present) |
 | Scripts compile | `python scripts\papyrus\papyrusc.py compile X.psc -o <new mod>\Scripts` (skill `papyrus-compiler`) |
 | **Did the author's testing exercise THIS mod's record?** | ask the record layer who wins that FormID on the author's order (`housecarl_check`/`housecarl_records`). If another plugin wins it, their test ran the other plugin's version |
 | Dependencies another install may lack | the plugin's masters; a soft `GetFormFromFile` dependency on another mod's forms (returns `None` silently when that mod is absent); required SKSE plugins at a compatible build and minimum version. **The author's own install has all of these, so their testing cannot catch this class** |
 | Properties | non-auto properties stay blank after load; added, removed or renamed properties against the plugin's VMAD |
 | Save compatibility for players mid-playthrough | new masters; removed scripts, forms or quests; changed property sets — verdict via the rubric in `skyrim-engine-knowledge` |
-| Plugin structure | light-plugin FormID range, FormID reuse, ONAM for ESM overrides |
-| Package contents | file list and hashes against the baseline; loose files vs archive; FOMOD paths resolving to the intended `Data/` layout; no source bundle inside the main package |
-| Content that must never be published | the author's private or development plugins, and assets they have no right to redistribute. Ask for their list once and record it |
+| Plugin structure | light-plugin FormID range, FormID reuse, ONAM for ESM overrides, TES4 header 1.70 vs 1.71 (`scripts\esp\plugin_check.py`) |
+| Package contents | file list and hashes against the baseline; loose files vs archive; FOMOD paths resolving to `Data/`; **exact-version FOMOD `gameDependency` patterns** (ordered `typeDescriptor`, see `porting-to-ae.md`); no source bundle inside the main package |
+| Content that must never be published | the author's private or development plugins, credentials/keys, leaked user paths in `.pdb`, and assets without redistribution rights |
 | Leftover development scaffolding | diagnostic logging, disabled test functions, unused globals |
-| Meshes | cross-read with an independent parser; no `PreWEAPON`/`PreSHIELD` nodes on VR — see `skyrim-engine-knowledge`'s NIF file |
-| SKSE DLL | build for the runtime; built from the source that was reviewed; Address Library dependency stated |
+| Meshes | cross-read with an independent parser; **no `PreWEAPON`/`PreSHIELD` nodes when VR is targeted** (skip for SE/AE-only releases) |
+| SKSE DLL | one real build per declared runtime (or NG) — compare hashes to catch renamed copies; GOG `1.6.1179` named separately; `SKSEPlugin_Version` exported for AE; post-CommonLib-migration runtime-accessor audit; per-runtime Address Library filenames (`version-1-5-97-0.bin` vs `versionlib-<ver>.bin`) |
 | Claims | version string, changelog and the mod page match the files; every number re-derived |
 | Permissions and credits | every asset from another author: permission status and credit line (`scripts\misc\nexus_gql.py desc <modId>` reads the page text, including permissions) |
 

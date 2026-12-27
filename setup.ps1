@@ -11,6 +11,9 @@
       2b. Компилятор Papyrus (.psc -> .pex) с открытым кодом, ~1 МБ, SHA-256 сверяется; -NoPapyrus — не ставить.
       2c. По желанию (-SkyLink): SkyLink AI — MCP-мост к запущенной игре. Сервер кладётся в папку установки,
           SKSE-плагин — в НОВУЮ папку мода MO2 "SkyLink AI" (включить её в MO2 нужно самому).
+      2d. По желанию (-DevBench): DevBench (alandtse) — локальный MCP/REST-мост к запущенной игре (инспекция,
+          консоль, Papyrus, Scaleform, память, профилирование). devbench-bridge.exe кладётся в папку установки
+          (вне VFS MO2), SKSE-плагин и записи — в НОВУЮ папку мода MO2 "DevBench" (включить её в MO2 самому).
       3. По желанию (-Ghidra): рабочая папка для реверса — JDK 25, Ghidra 12.2, Python venv с pyghidra-mcp,
          типы CommonLibSSE (.gdt, Skyrim RE Toolkit), копия SkyrimSE.exe для анализа. Около 2 ГБ на диске.
       4. Пользовательские переменные окружения SKYRIM_* (их читают лаунчеры, скрипты и скиллы).
@@ -41,6 +44,13 @@
     Поставить SkyLink AI (github.com/jarvann/SkryimMCM): чтение и изменение состояния ЗАПУЩЕННОЙ игры через
     SKSE-плагин и именованный канал. Без этого ключа не ставится и не спрашивается.
 
+.PARAMETER DevBench
+    Поставить DevBench (github.com/alandtse/devbench): локальный MCP/REST-мост к ЗАПУЩЕННОЙ игре и
+    stdio-прокси devbench-bridge.exe. Без этого ключа не ставится и не спрашивается.
+
+.PARAMETER DevBenchVersion
+    Тег релиза DevBench (по умолчанию v1.43.0) или latest.
+
 .PARAMETER Yes
     Не задавать вопросов: брать значения по умолчанию и не ждать подтверждения.
 
@@ -67,6 +77,8 @@ param(
     [switch]$FilesOnly,
     [switch]$NoPapyrus,
     [switch]$SkyLink,
+    [switch]$DevBench,
+    [string]$DevBenchVersion = 'v1.43.0',
     [switch]$Uninstall
 )
 
@@ -105,6 +117,8 @@ $Pins = @{
 }
 $SkyLinkModName = 'SkyLink AI'
 $SkyLinkMarker = 'SkyrimTools-installed.txt'
+$DevBenchModName = 'DevBench'
+$DevBenchMarker = 'SkyrimTools-installed.txt'
 
 # ---------------------------------------------------------------- вывод и вопросы
 
@@ -183,6 +197,42 @@ function Expand-Zip([string]$Zip, [string]$Dest) {
     New-Item -ItemType Directory -Force $Dest | Out-Null
     Invoke-Native { & tar.exe -xf $Zip -C $Dest }
     if ($LASTEXITCODE -ne 0) { Fail "не удалось распаковать $Zip" }
+}
+
+function Expand-Archive7z([string]$Archive, [string]$Dest) {
+    New-Item -ItemType Directory -Force $Dest | Out-Null
+    Invoke-Native { & tar.exe -xf $Archive -C $Dest 2>$null }
+    if ($LASTEXITCODE -eq 0) { return }
+    $sevenZip = $null
+    $cmd = Get-Command 7z -ErrorAction SilentlyContinue
+    if ($cmd) { $sevenZip = $cmd.Source }
+    if (-not $sevenZip) {
+        foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+            if ($base) {
+                $cand = Join-Path $base '7-Zip\7z.exe'
+                if (Test-Path -LiteralPath $cand -PathType Leaf) { $sevenZip = $cand; break }
+            }
+        }
+    }
+    if ($sevenZip) {
+        Invoke-Native { & $sevenZip x -y "-o$Dest" $Archive | Out-Null }
+        if ($LASTEXITCODE -eq 0) { return }
+    }
+    Fail "не удалось распаковать $Archive (tar.exe не поддержал .7z, 7z.exe не найден). Поставь 7-Zip и повтори setup.cmd -DevBench."
+}
+
+function Ensure-DirLiteral([string]$Path) {
+    [void][IO.Directory]::CreateDirectory($Path)
+}
+
+function Copy-TreeLiteral([string]$Source, [string]$Dest) {
+    Ensure-DirLiteral $Dest
+    foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($Source)) {
+        $name = [IO.Path]::GetFileName($entry)
+        $target = [IO.Path]::Combine($Dest, $name)
+        if ([IO.Directory]::Exists($entry)) { Copy-TreeLiteral $entry $target }
+        else { [IO.File]::Copy($entry, $target, $true) }
+    }
 }
 
 function Stop-GatewayForUpdate([string]$Gateway) {
@@ -513,6 +563,13 @@ if ($Uninstall) {
             }
             else { Say "   мод оставлен: $slMod" }
         }
+        $dbMod = Join-Path (Get-Mo2ModsDir $mo2_) $DevBenchModName
+        if (Test-Path -LiteralPath (Join-Path $dbMod $DevBenchMarker)) {
+            if (AskYesNo "Удалить мод '$dbMod', который поставил setup -DevBench?" $false) {
+                Remove-Item -LiteralPath $dbMod -Recurse -Force; Ok "$dbMod удалена"
+            }
+            else { Say "   мод оставлен: $dbMod" }
+        }
     }
     foreach ($n in $EnvNames) { if (Get-UserEnv $n) { [Environment]::SetEnvironmentVariable($n, $null, 'User'); Ok "переменная $n удалена" } }
     if ($home_ -and (Test-Path -LiteralPath $home_)) {
@@ -605,6 +662,12 @@ if ($SkyLink) {
     Say "   SkyLink AI:       $($Pins.SkyLinkTag): сервер -> $SkyLinkDir\server; SKSE-плагин -> $dllTarget"
 }
 else { Say '   SkyLink AI:       не ставить (мост к запущенной игре: setup.cmd -SkyLink)' }
+$DevBenchDir = Join-Path $InstallDir 'devbench'
+if ($DevBench) {
+    $dbDllTarget = if ($Mo2ModsDir) { "новый мод '$DevBenchModName' в $Mo2ModsDir (включить в MO2 самому)" } else { 'MO2 не задан: DLL останется в папке установки' }
+    Say "   DevBench:         $DevBenchVersion : bridge -> $DevBenchDir\devbench-bridge.exe; SKSE-плагин -> $dbDllTarget"
+}
+else { Say '   DevBench:         не ставить (MCP/REST-мост к запущенной игре: setup.cmd -DevBench)' }
 Say ("   реверс (Ghidra):  " + $(if ($WantGhidra) { $ReDir } else { 'не ставить' }))
 if ($FilesOnly) { Say '   режим -FilesOnly: переменные окружения и settings.json не трогаю' }
 else {
@@ -767,13 +830,94 @@ else {
         }
         else {
             $modPlugins = Join-Path $modDir 'SKSE\Plugins'
-            New-Item -ItemType Directory -Force $modPlugins | Out-Null
-            Copy-Item -LiteralPath $slHost, (Join-Path $slPlugins 'SkyLinkAI') -Destination $modPlugins -Recurse -Force
+            Ensure-DirLiteral $modPlugins
+            [IO.File]::Copy($slHost, (Join-Path $modPlugins 'SkyrimMCPPlugin.dll'), $true)
+            Copy-TreeLiteral (Join-Path $slPlugins 'SkyLinkAI') (Join-Path $modPlugins 'SkyLinkAI')
             Set-Content -LiteralPath $marker -Value "SkyLink AI $($Pins.SkyLinkTag), installed by SkyrimTools setup.ps1. MCP server: $slServer" -Encoding ASCII
             Ok "SKSE-плагин -> $modDir (при первой установке включи мод в левой панели MO2; F5 — обновить список)"
         }
     }
     Say '   сервер стартует и без игры; инструменты отвечают, только когда игра запущена через SKSE с включённым модом.'
+}
+
+# ================================================================ 2d. DevBench
+
+if (-not $DevBench) { Step '2d. DevBench — пропущен (поставить: setup.cmd -DevBench)' }
+else {
+    Step '2d. DevBench (MCP/REST-мост к запущенной игре)'
+    $dbBridge = Join-Path $DevBenchDir 'devbench-bridge.exe'
+    $dbPlugins = Join-Path $DevBenchDir 'SKSE\Plugins'
+    $dbDll = Join-Path $dbPlugins 'devbench.dll'
+    $dbPdb = Join-Path $dbPlugins 'devbench.pdb'
+    $dbRecordings = Join-Path $dbPlugins 'devbench\recordings'
+    $dbVersionFile = Join-Path $DevBenchDir 'VERSION'
+    $dbApi = if ($DevBenchVersion -eq 'latest') { 'https://api.github.com/repos/alandtse/devbench/releases/latest' }
+             else { "https://api.github.com/repos/alandtse/devbench/releases/tags/$DevBenchVersion" }
+    try { $dbRelease = Invoke-RestMethod -Uri $dbApi -Headers @{ 'User-Agent' = 'SkyrimTools-setup' } }
+    catch { Fail "не получилось узнать релиз DevBench ($dbApi): $($_.Exception.Message)" }
+    $dbTag = $dbRelease.tag_name
+    $dbInstalled = if (Test-Path -LiteralPath $dbVersionFile) { (Get-Content -LiteralPath $dbVersionFile -Raw).Trim() } else { '' }
+    if ($dbInstalled -eq $dbTag -and (Test-Path -LiteralPath $dbBridge, $dbDll -PathType Leaf) -notcontains $false) {
+        Ok "DevBench $dbTag уже скачан"
+    }
+    else {
+        Stop-GatewayForUpdate $gatewayExe
+        $runningBridge = Get-Process -Name 'devbench-bridge' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -and $_.Path.Equals($dbBridge, [StringComparison]::OrdinalIgnoreCase) }
+        if ($runningBridge) {
+            Fail 'devbench-bridge сейчас запущен. Закрой MCP-клиенты и шлюз, затем запусти setup ещё раз.'
+        }
+        $dbAsset = $dbRelease.assets | Where-Object { $_.name -like 'devbench-v*.7z' -and $_.name -notlike '*fallout4*' } | Select-Object -First 1
+        if (-not $dbAsset) { Fail "в релизе DevBench $dbTag нет архива devbench-v*.7z" }
+        $dbSha = if ($dbAsset.digest -like 'sha256:*') { $dbAsset.digest.Substring(7) } else { $null }
+        $dbArchive = Get-File $dbAsset.browser_download_url $dbSha "DevBench $dbTag"
+        $dbUnpacked = Join-Path (Split-Path $dbArchive) 'devbench'
+        Expand-Archive7z $dbArchive $dbUnpacked
+        $srcDll = Get-ChildItem -LiteralPath $dbUnpacked -Recurse -Filter 'devbench.dll' | Select-Object -First 1
+        $srcBridge = Get-ChildItem -LiteralPath $dbUnpacked -Recurse -Filter 'devbench-bridge.exe' | Select-Object -First 1
+        if (-not $srcDll -or -not $srcBridge) {
+            Fail 'в архиве DevBench отсутствует devbench.dll или devbench-bridge.exe'
+        }
+        $srcPluginsDir = Split-Path $srcDll.FullName
+        $srcPdb = Join-Path $srcPluginsDir 'devbench.pdb'
+        $srcRec = Join-Path $srcPluginsDir 'devbench\recordings'
+        if (Test-Path -LiteralPath $DevBenchDir) { Remove-Item -LiteralPath $DevBenchDir -Recurse -Force }
+        New-Item -ItemType Directory -Force $dbPlugins | Out-Null
+        Copy-Item -LiteralPath $srcBridge.FullName -Destination $dbBridge -Force
+        Copy-Item -LiteralPath $srcDll.FullName -Destination $dbDll -Force
+        if (Test-Path -LiteralPath $srcPdb -PathType Leaf) { Copy-Item -LiteralPath $srcPdb -Destination $dbPdb -Force }
+        if (Test-Path -LiteralPath $srcRec -PathType Container) {
+            New-Item -ItemType Directory -Force (Split-Path $dbRecordings) | Out-Null
+            Copy-Item -LiteralPath $srcRec -Destination $dbRecordings -Recurse -Force
+        }
+        Set-Content -LiteralPath $dbVersionFile -Value $dbTag -Encoding ASCII
+        $dbSchemaCache = Join-Path $InstallDir 'gateway\schemas\devbench.json'
+        if (Test-Path -LiteralPath $dbSchemaCache -PathType Leaf) { Remove-Item -LiteralPath $dbSchemaCache -Force }
+        Ok "DevBench $dbTag -> $DevBenchDir"
+    }
+    if (-not $Mo2ModsDir) { Warn "MO2 не задан. Установи папку SKSE из $DevBenchDir как мод." }
+    elseif (-not (Test-Path -LiteralPath $Mo2ModsDir)) { Warn "нет папки модов MO2 $Mo2ModsDir. Файлы плагина: $dbPlugins" }
+    else {
+        $dbModDir = Join-Path $Mo2ModsDir $DevBenchModName
+        $dbMarker = Join-Path $dbModDir $DevBenchMarker
+        if ((Test-Path -LiteralPath $dbModDir) -and -not (Test-Path -LiteralPath $dbMarker)) {
+            Warn "папка мода '$dbModDir' уже есть и создана не setup — не трогаю. Файлы плагина: $dbPlugins"
+        }
+        else {
+            $dbModPlugins = Join-Path $dbModDir 'SKSE\Plugins'
+            Ensure-DirLiteral $dbModPlugins
+            [IO.File]::Copy($dbDll, (Join-Path $dbModPlugins 'devbench.dll'), $true)
+            if (Test-Path -LiteralPath $dbPdb -PathType Leaf) {
+                [IO.File]::Copy($dbPdb, (Join-Path $dbModPlugins 'devbench.pdb'), $true)
+            }
+            if (Test-Path -LiteralPath $dbRecordings -PathType Container) {
+                Copy-TreeLiteral $dbRecordings (Join-Path $dbModPlugins 'devbench\recordings')
+            }
+            Set-Content -LiteralPath $dbMarker -Value "DevBench $dbTag, installed by SkyrimTools setup.ps1. Bridge: $dbBridge" -Encoding ASCII
+            Ok "SKSE-плагин -> $dbModDir (при первой установке включи мод в левой панели MO2; F5 — обновить список)"
+        }
+    }
+    Say '   bridge лежит вне VFS MO2 и читает %LOCALAPPDATA%\devbench\se\runtime.json после первого запуска игры.'
 }
 
 # ================================================================ 3. Ghidra
@@ -873,6 +1017,7 @@ Step 'Готово'
 Say '   1. Полностью закрой и снова открой Claude Code (все окна и терминалы), чтобы подхватились переменные.'
 Say '   2. В Claude Code: /plugin — должен быть включён skyrim-tools; /mcp — сервер skyrim-gateway.'
 if ($SkyLink) { Say "   *  SkyLink AI: включи мод '$SkyLinkModName' в MO2, запусти игру через SKSE и проверь SkyLink через gateway_status." }
+if ($DevBench) { Say "   *  DevBench: включи мод '$DevBenchModName' в MO2, запусти игру через SKSE один раз (создаст runtime.json) и проверь через gateway_status." }
 if (-not $Mo2Dir) { Say '   3. При первом обращении houseCARL спросит папку MO2 (с ModOrganizer.ini).' }
 if ($WantGhidra) {
     Say '   *  Ghidra: первый импорт SkyrimSE.exe анализируется десятки минут. Попроси Claude:'

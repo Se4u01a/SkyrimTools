@@ -68,6 +68,12 @@ func DefaultSpecs(repo string) []backend.Spec {
 			GameMarkers: []string{"Cannot connect to Skyrim"},
 			Remedy:      "setup.cmd -SkyLink, enable the 'SkyLink AI' mod in MO2, start the game through SKSE",
 			Description: "SkyLink AI: the RUNNING game (read freely; change only when the user asks)"},
+		{Name: "devbench", Prefix: "devbench_", Command: launcher("run_devbench.cmd"),
+			IdleMinutes: 30, StartTimeoutS: 30,
+			MissingMarkers: []string{"DevBench not found", "Could not find a devbench install"},
+			GameMarkers:    []string{"game not running", "devbench not reachable"},
+			Remedy:         "setup.cmd -DevBench, enable the 'DevBench' mod in MO2, start the game through SKSE once",
+			Description:    "DevBench: the RUNNING game (engine inspect, console, Papyrus, Scaleform, memory, profiling; read freely, change only when asked)"},
 	}
 }
 

@@ -246,6 +246,24 @@ if ($LASTEXITCODE -eq 0) {
     Add-Result 'SkyLink AI' 'SKIP' 'not installed (optional: live game bridge)' 'setup.cmd -SkyLink'
 }
 
+# ---------------------------------------------------------------- DevBench (optional, live game bridge)
+$devbenchPath = & (Join-Path $Repo 'scripts\run_devbench.cmd') --check-install $home_ (Get-SkyrimVar 'DEVBENCH_BRIDGE_EXE')
+if ($LASTEXITCODE -eq 0) {
+    $devbenchMod = $null
+    if ($mo2 -and (Test-Path -LiteralPath (Join-Path $mo2 'mods'))) {
+        $devbenchMod = Get-ChildItem -LiteralPath (Join-Path $mo2 'mods') -Directory -ErrorAction SilentlyContinue |
+                       Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'SKSE\Plugins\devbench.dll') } | Select-Object -First 1
+    }
+    $dbGame = Get-SkyrimVar 'DEVBENCH_GAME'
+    if (-not $dbGame) { $dbGame = 'se' }
+    $dbRuntime = Join-Path $env:LOCALAPPDATA "devbench\$dbGame\runtime.json"
+    $rtNote = if (Test-Path -LiteralPath $dbRuntime -PathType Leaf) { "runtime.json found ($dbRuntime)" } else { "no runtime.json yet at $dbRuntime (launch game once)" }
+    if ($devbenchMod) { Add-Result 'DevBench' 'OK' "bridge $devbenchPath; SKSE plugin in mod '$($devbenchMod.Name)'; $rtNote" }
+    else { Add-Result 'DevBench' 'WARN' "bridge $devbenchPath, but no MO2 mod carries SKSE\Plugins\devbench.dll; $rtNote" 'setup.cmd -DevBench creates the mod "DevBench"; then enable it in MO2.' }
+} else {
+    Add-Result 'DevBench' 'SKIP' 'not installed (optional: live game MCP/REST bridge)' 'setup.cmd -DevBench'
+}
+
 # ---------------------------------------------------------------- Havok and Behavior tools
 $sage = Join-Path $Repo 'tools\SageHavokEditor\SageHavokEditor.exe'
 if (Test-Path -LiteralPath $sage) {
@@ -266,7 +284,7 @@ if ($python) {
 }
 
 # ---------------------------------------------------------------- MCP launchers, skills, data
-foreach ($launcher in @('scripts\run_gateway.cmd', 'scripts\run_housecarl.cmd', 'scripts\re\run_ghidra_mcp.cmd', 'scripts\run_skylink.cmd', 'scripts\run_sage_havok.cmd')) {
+foreach ($launcher in @('scripts\run_gateway.cmd', 'scripts\run_housecarl.cmd', 'scripts\re\run_ghidra_mcp.cmd', 'scripts\run_skylink.cmd', 'scripts\run_devbench.cmd', 'scripts\run_sage_havok.cmd')) {
     $path = Join-Path $Repo $launcher
     if (Test-Path -LiteralPath $path) { Add-Result $launcher 'OK' $path } else { Add-Result $launcher 'FAIL' "missing: $path" 'git pull (the launchers are part of the repo).' }
 }

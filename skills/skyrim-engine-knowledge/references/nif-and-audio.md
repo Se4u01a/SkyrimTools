@@ -49,6 +49,14 @@ where) is `skyrim-local-toolbox`; this file is the format knowledge. Record auth
   shader suite or PBR in VR. A scripted library edit avoids this entirely.
 - It cannot show what a headless render cannot; and a collision-block inspection needs a GUI (see below).
 
+### BodySlide and Outfit Studio safety
+
+- **Always pass `--targetdir <scratch>`** on BodySlide batch builds (`--groupbuild`, `--preset`, `--trimorphs`,
+  `--quiet`): omitting `--targetdir` writes meshes directly into live `Data/` or MO2 mod folders. Build into a
+  scratch directory and install the output as a new MO2 mod.
+- **Outfit Studio `--mcp` (`127.0.0.1:47823/mcp`)** has no built-in folder restrictions — never let an agent write
+  directly into `Data/` or another author's mod folder.
+
 ## A library save can change what you did not touch
 
 MEASURED on one install: saving with the default optimisation changed a particle light's **bounds** in a mesh whose

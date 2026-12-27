@@ -44,6 +44,7 @@ the verdict. Crash addresses, REL::IDs, thread snapshots and decompilation are `
 
 | Question | Tool | Reference |
 |---|---|---|
+| What happened in the last session, in one command? | `python scripts\logs\postmortem.py [--top N] [--known FILE]` | [references/crash.md](references/crash.md) |
 | What crashed, is this crash new, has it been ruled on? | `python scripts\logs\crash_triage.py [LOG]` | [references/crash.md](references/crash.md) |
 | Why is the game hung, and which thread is guilty? | `python scripts\logs\crash_triage.py` for the dump, then `scripts\re\thread_stacks.py --busy --ids` | [references/freeze.md](references/freeze.md) |
 | What did the engine complain about, and how much of it is noise? | `python scripts\logs\papyrus_triage.py [LOG]` | [references/papyrus-errors.md](references/papyrus-errors.md) |
@@ -56,7 +57,11 @@ the verdict. Crash addresses, REL::IDs, thread snapshots and decompilation are `
 | Which instance did the record layer even resolve? | `housecarl_load_order_status` | [references/conflicts-and-paths.md](references/conflicts-and-paths.md) |
 | Is this mod's page, changelog or requirement set what it claims? | `python scripts\misc\nexus_gql.py search\|grep\|mod\|desc\|files ...` | [references/mod-change-safety.md](references/mod-change-safety.md) |
 | An address in a crash log, a hung thread, a decompile | `scripts\re\*` — see `skyrim-reverse-engineering` | [references/crash.md](references/crash.md), [references/freeze.md](references/freeze.md) |
-| Is it safe to publish this release? | read-only review | [references/release-review.md](references/release-review.md) |
+| Is the active load order loadable (masters, slots, 1.71 headers)? | `python scripts\esp\plugin_check.py [--json]` | [references/conflicts-and-paths.md](references/conflicts-and-paths.md) |
+| What would a mod archive change before I install it? | `python scripts\misc\archive_triage.py ARCHIVE` | [references/mod-change-safety.md](references/mod-change-safety.md) |
+| Which mods expose logging/debug switches? | `python scripts\misc\logging_registry.py scan --mo2 --out DIR` | [references/conflicts-and-paths.md](references/conflicts-and-paths.md) |
+| Why is a quest stuck, not starting, or missing from the journal? | offline records + live bridge | [references/quest-doctor.md](references/quest-doctor.md) |
+| Is it safe to publish this release? | `python scripts\esp\mod_verify.py verify PKG --out DIR --target se\|ae\|vr\|le` + review | [references/release-review.md](references/release-review.md) |
 
 The new triage scripts in `scripts\logs`, `scripts\save` and `scripts\esp\espdiff.py` are part of the toolkit; run any of
 them with `-h` for its exact arguments before depending on a shape you remember from a document.
@@ -76,7 +81,8 @@ them with `-h` for its exact arguments before depending on a shape you remember 
 | "Can I update / remove this mod mid-playthrough?" | [references/mod-change-safety.md](references/mod-change-safety.md) | the rubric prices the change; the disk says what is installed |
 | "Why is this record not the one I edited?" | [references/conflicts-and-paths.md](references/conflicts-and-paths.md) | winner, VFS and the wrong-install trap |
 | "I changed a script and the game still runs the old one" | [references/papyrus-errors.md](references/papyrus-errors.md) | a `.pex` is read at startup |
-| "Before I publish this" | [references/release-review.md](references/release-review.md) | a review gate with an author in the loop |
+| Quest stuck, won't start, or missing objective | [references/quest-doctor.md](references/quest-doctor.md) | compare QUST definition against live stage/alias state |
+| "Before I publish this" | [references/release-review.md](references/release-review.md) | automated 55-rule CodeHair check + review gate |
 
 ## First response, in order
 

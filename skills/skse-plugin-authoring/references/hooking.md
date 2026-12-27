@@ -174,10 +174,12 @@ formulas**:
   `8 + patch.getSize()` — 8 for the slot plus the codegen body `trampoline.allocate(patch)`
   copies in.
 
-Both disciplines are production-valid: SPID pre-allocates the whole budget up front
-(`spid/SPID/src/main.cpp:187-190`, `AllocTrampoline(14 * 14)`); OAR calls
-`AllocTrampoline(14)` immediately before each `write_call` (`oar/src/Hooks.h:18,41,46,…`).
-Pick either; just size to the hooks.
+**`std::once_flag` trap (MEASURED on AE 1.7.104):** `SKSE::AllocTrampoline(n)` initializes the
+trampoline **only once** (`std::once_flag`) and fixes the total pool size on that first call. A
+helper that calls `AllocTrampoline(14)` before each `write_call<5>` leaves a 14-byte pool; the
+second hook aborts with `SKSE/Trampoline.cpp(164): Failed to handle allocation request`. Call
+`AllocTrampoline` **once** after `SKSE::Init` with the sum of all hook budgets (e.g., `14 * N` plus
+margin).
 
 ---
 

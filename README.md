@@ -7,10 +7,11 @@ Skyrim modding toolkit for coding agents on Windows x64. Supports Mod Organizer 
 | Component | Function |
 |---|---|
 | houseCARL | Inspect the MO2 load order, resolve record and asset conflicts, and build patches. |
-| CLI scripts | Inspect and diff plugins, read saves and logs, compile and disassemble Papyrus, and query Nexus Mods. |
-| Agent skills | Look up Papyrus and Mutagen APIs, author SPID, KID, SkyPatcher and OAR configs, and troubleshoot SKSE mods. |
+| CLI scripts | Inspect and diff plugins, preflight active load orders, verify mod packages (CodeHair 55 rules), preview archives, read saves/co-saves and session postmortems, inventory logging switches, compile/disassemble Papyrus, and query Nexus Mods. |
+| Agent skills | Look up Papyrus and Mutagen APIs, author SPID, KID, SkyPatcher and OAR configs, port SE->AE/VR, diagnose stuck quests, and troubleshoot SKSE mods. |
 | Ghidra (`-Ghidra`) | Analyze Skyrim and SKSE binaries through pyghidra-mcp. |
 | SkyLink AI (`-SkyLink`) | Inspect the running game through SKSE with the `SkyLink AI` mod enabled in MO2. |
+| DevBench (`-DevBench`) | Inspect/profile/debug the running game through `devbench-bridge.exe` (`devbench_*` in gateway) or `scripts\live\devbench.py`. |
 
 ## Install or update
 
@@ -20,7 +21,7 @@ Run `setup.cmd` from the repository and select the folder containing `ModOrganiz
 .\setup.cmd -Yes -Mo2Dir "<folder containing ModOrganizer.ini>"
 ```
 
-Use `-Ghidra` and `-SkyLink` to include the optional components. To update, pull the repository and rerun setup with the options you use. See [the installation guide (Russian)](INSTALL.md).
+Use `-Ghidra`, `-SkyLink`, and `-DevBench` to include the optional components. To update, pull the repository and rerun setup with the options you use. See [the installation guide (Russian)](INSTALL.md).
 
 Setup installs the prebuilt Windows x64 [MCP gateway](gateway/README.md) for Claude Code and verifies its SHA-256. After updating the plugin, run `/plugin marketplace update skyrim-tools` and restart the session. For Codex, VS Code and other clients, see [MCP setup](docs/mcp-clients.md).
 

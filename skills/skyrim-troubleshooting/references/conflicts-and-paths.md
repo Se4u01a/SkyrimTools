@@ -20,11 +20,22 @@ a complete, plausible, **wrong** answer, and every conflict answer computed from
 
 - The older claim that "the SSE `plugins.txt` does not exist on a VR install" is contradicted by that measurement. Do
   not assume its absence.
-- **Pick deliberately, report the rivals, offer an override.** The bundled log tools probe `Skyrim VR` →
-  `Skyrim Special Edition` (including its GOG and Epic folders) → `Skyrim`, use the first that exists, and name every
-  rival they ignored on **stderr** together with the variable that overrides the choice:
+- **Pick deliberately, report the rivals, offer an override.** The bundled log tools probe `Skyrim Special Edition`
+  (Steam, GOG, EPIC) → `Skyrim VR` → `Skyrim` by default — or `Skyrim VR` first when `SKYRIM_GAME_DIR` (or
+  `SKYRIM_MO2_DIR\ModOrganizer.ini` `gamePath`) uniquely identifies `SkyrimVR.exe`, suppressing the rival warning only
+  in that VR-decided case. Otherwise they name every ignored rival on **stderr** together with the override variable:
   `SKYRIM_DOCUMENTS_DIR` (the game folder under Documents), `SKSE_LOG_DIR`, `SKSE_CRASH_DIR`, `PAPYRUS_LOG_DIR`.
   So a wrong pick is corrected without editing the tool, and the stderr block is part of the answer.
+- **Skyrim VR DLC master order:** the engine order of `Dawnguard.esm`, `HearthFires.esm`, and `Dragonborn.esm` varies
+  between VR installs and can disagree with xEdit; verify against the running game (`GetLoadOrder` / `inspect mods`)
+  before resolving DLC-dependent overrides on VR.
+- **Offline load-order preflight:** `python scripts\esp\plugin_check.py` checks active `plugins.txt` against TES4
+  headers (missing/inactive/out-of-order masters, 254/4096 slot caps, VR ESL support, and TES4 1.71 header
+  compatibility including `BackportedESLSupport.dll`).
+- **Logging/debug switch discovery:** `python scripts\misc\logging_registry.py scan --mo2 --out <dir>` inventories
+  logging and debug switches across MO2 virtual winners (read-only, secrets redacted).
+- For MO2 two-winner rules (FaceGen vs `NPC_`, loose vs BSA `.pex`, SWFs), `modlist.txt` separator semantics,
+  `usvfs 0.5.7.1`, and FOMOD authoring rules, see `skyrim-engine-knowledge` -> `references/mo2-and-fomod.md`.
 - `housecarl_load_order_status` names the instance the record layer resolved; `housecarl_set_mo2_instance` changes it.
   Ask it first whenever a record answer looks surprising.
 

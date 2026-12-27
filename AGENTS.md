@@ -40,14 +40,17 @@ except the reverse-engineering scripts still works.
 | `skills/` | 15 agent skills, each `<name>/SKILL.md` + `<name>/references/`; index in `skills/README.md` |
 | `.mcp.json` | MCP servers for Claude Code (`${CLAUDE_PLUGIN_ROOT}` is Claude-only) |
 | `.claude-plugin/` | Claude Code plugin + local marketplace manifests |
-| `gateway/` | `skyrim-gateway`, a shared MCP daemon for houseCARL, pyghidra-mcp and SkyLink. Setup installs the Windows x64 release binary. See `gateway/README.md`. |
+| `gateway/` | `skyrim-gateway`, a shared MCP daemon for houseCARL, pyghidra-mcp, SkyLink and DevBench. Setup installs the Windows x64 release binary. See `gateway/README.md`. |
+| `vendor/codehair/` | vendored CodeHair 0.10.1 (MIT, CageTV, stdlib Python 3.10+) + `vendor/codehair.lock.json` (LF-normalized SHA-256), driven by `scripts/esp/mod_verify.py` |
 | `scripts/agents/` | `doctor.ps1`, `connect.ps1`, `selftest.py` — install check, MCP/skill wiring for any agent, self-test |
 | `scripts/run_skylink.cmd` | launcher for the optional `skylink` MCP server (SkyLink AI, the running game) |
+| `scripts/run_devbench.cmd` | launcher for the optional `devbench` MCP bridge (`devbench-bridge.exe`, the running game) |
 | `.github/workflows/selftest.yml` | CI: the static self-test on `windows-latest` for every push and pull request |
-| `scripts/esp/` | `espscan.py` (raw plugin records), `pexdis.py` (`.pex` disassembler), `espdiff.py` (record-level diff of two plugins) |
-| `scripts/logs/` | `crash_triage.py`, `papyrus_triage.py`, `skse_load_status.py`, `mirror_logs.py` — crash, Papyrus and SKSE log triage; `_paths.py` finds the `Documents\My Games` folder |
-| `scripts/save/` | `ess_scan.py` (read a `.ess`: header, plugins, strings, FormIDs), `cosave_info.py` (SKSE co-save chunk inventory) |
-| `scripts/misc/` | `merge_ini.py`, `font_has.py`, `nexus_gql.py` |
+| `scripts/esp/` | `espscan.py` (raw plugin records), `pexdis.py` (`.pex` disassembler), `espdiff.py` (record-level diff), `plugin_check.py` (TES4 active load-order preflight), `mod_verify.py` (CodeHair 55-rule verifier), `_mo2.py` (shared MO2 helper module) |
+| `scripts/live/` | `devbench.py` — stdlib loopback REST client for DevBench (health, inspect, memory, log, events, write-gated console/call, snapshot/diff) |
+| `scripts/logs/` | `postmortem.py`, `crash_triage.py`, `papyrus_triage.py`, `skse_load_status.py`, `mirror_logs.py` — session postmortem and crash/Papyrus/SKSE log triage; `_paths.py` finds `Documents\My Games` (runtime-aware) + `exe_version()` |
+| `scripts/save/` | `ess_scan.py` (read a `.ess`: header, plugins, strings, FormIDs), `cosave_info.py` (SKSE co-save v1 plugin-block & chunk inventory with diagnostics) |
+| `scripts/misc/` | `merge_ini.py`, `archive_triage.py` (preview mod archives + DLL exports), `logging_registry.py` (logging/debug switch inventory), `font_has.py`, `nexus_gql.py` |
 | `scripts/papyrus/` | `papyrusc.py` — compile `.psc` with the MO2 load order's imports (open-source compiler or the CK's) |
 | `scripts/re/` | Address Library, thread snapshots, `.pdb` symbols, disassembly, vtables, Ghidra launchers |
 | `data/se_id_names.tsv` | REL::ID → name table used by the RE scripts and skills |
@@ -74,6 +77,8 @@ Never edit an existing mod, `plugins.txt` or `ModOrganizer.ini` unless the user 
 | `PAPYRUS_COMPILER_DIR` | papyrus-compiler folder override (optional) | `%SKYRIM_TOOLS_HOME%\papyrus-compiler` (setup.cmd) |
 | `SKYRIM_DOCUMENTS_DIR` | the game folder under `Documents\My Games` (e.g. `...\Skyrim Special Edition`) for the log and save scripts (optional) | found per game folder, SE first |
 | `SKYLINK_EXE` | SkyLink AI server executable or .NET DLL override (optional) | `%SKYRIM_TOOLS_HOME%\skylink\server\SkyrimMCP.dll` |
+| `DEVBENCH_BRIDGE_EXE` | DevBench stdio bridge executable override (optional) | `%SKYRIM_TOOLS_HOME%\devbench\devbench-bridge.exe` |
+| `DEVBENCH_GAME` | DevBench runtime target for `run_devbench.cmd` (`se` or `vr`, optional) | `se` |
 | `SKYRIM_GATEWAY_EXE` | Gateway executable override (optional) | `%SKYRIM_TOOLS_HOME%\gateway\skyrim-gateway.exe` |
 
 Syntax by shell: cmd `%VAR%`, PowerShell `$env:VAR`, Git Bash `$VAR`. **An unset variable means that part is not
@@ -81,16 +86,18 @@ installed** — say so and ask for the path; do not guess a `D:\...` path from a
 
 ## 3. MCP servers
 
-Three stdio servers, all launched by `.cmd` wrappers that read the variables above, so they need no arguments. In
+Four stdio servers, all launched by `.cmd` wrappers that read the variables above, so they need no arguments. In
 Claude Code the plugin's `.mcp.json` starts **one** server instead, `skyrim-gateway` (`scripts\run_gateway.cmd`,
-source in `gateway/`): a shared per-user daemon that runs these three as children and exposes their tools under the
-same names, plus `gateway_status` / `gateway_restart`; other clients wire the three directly (`connect.ps1`).
+source in `gateway/`): a shared per-user daemon that runs these four as children and exposes their tools (DevBench
+tools prefixed `devbench_`, and dynamic `tools/list_changed` forwarded live), plus `gateway_status` /
+`gateway_restart`; other clients wire them directly (`connect.ps1`).
 
 | Server | Launcher | Ready when | Gives you |
 |---|---|---|---|
 | `housecarl` | `scripts\run_housecarl.cmd` | `%HOUSECARL_EXE%` exists (needs .NET Runtime 10 x64) | the live MO2 load order: record reads/writes, conflicts, patches, Papyrus (de)compile, BSA, NIF, SKSE layer, Nexus |
 | `pyghidra-mcp` | `scripts\re\run_ghidra_mcp.cmd` | `%SKYRIM_RE_DIR%\venv`, `jdk-*`, `ghidra_*_PUBLIC` exist | headless Ghidra: decompile, disassemble, xrefs (auto-attaches CommonLibSSE GDT archives) |
 | `skylink` | `scripts\run_skylink.cmd` | optional: SkyLink server installed (`setup.cmd -SkyLink`), .NET 10, and the `SkyLink AI` mod enabled in MO2 for live tools | the running game: player, inventory, quests, NPCs, Papyrus calls, console; read freely, change only on the user's explicit request |
+| `devbench` | `scripts\run_devbench.cmd` | optional: DevBench installed (`setup.cmd -DevBench`), `devbench-bridge.exe` outside MO2 VFS, `DevBench` mod enabled and launched once (`%LOCALAPPDATA%\devbench\se\runtime.json`) | the running game: off-thread health, inspect (18 kinds), Scaleform `gfx`, SEH-guarded `memory`, console capture, Papyrus VM call, profiling, `capture`/`record`/`scenario`, custom mod C-ABI tools (`devbench_*` in gateway) |
 
 houseCARL tool names are `housecarl_<tool>` on every host — `housecarl_records`, `housecarl_asset_status`,
 `housecarl_apply`, `housecarl_create`, `housecarl_forward`, `housecarl_check`, `housecarl_compile_script`,
@@ -162,14 +169,22 @@ running `pyghidra-mcp` on streamable HTTP.
 | `scripts\misc\font_has.py FONT [codepoints]` | does a TTF/OTF map the glyphs (default: Cyrillic) |
 | `scripts\misc\nexus_gql.py search\|grep\|mod\|desc\|files\|raw ...` | Nexus Mods through the public GraphQL API |
 | `scripts\papyrus\papyrusc.py compile\|imports\|headers\|which ...` | compile Papyrus `.psc` to `.pex` with the imports of the live MO2 load order; skill `papyrus-compiler` |
+| `scripts\logs\postmortem.py [--top N] [--known FILE] [--json]` | one-command summary of the last game session (Papyrus, crash dump recency, SKSE DLLs) |
 | `scripts\logs\crash_triage.py [dir-or-file] [--frames N] [--all] [--known FILE]` | CrashLogger/trainwreck dumps (`SKSE`, `SKSE\Crashlogs`) -> ranked signatures, the denominator first |
 | `scripts\logs\papyrus_triage.py [logfile] [--top N] [--all]` | `Papyrus.N.log` -> error shapes bucketed by form, attributed to scripts |
 | `scripts\logs\skse_load_status.py [filter] [--log PATH]` | what SKSE did with each DLL on the last launch (`skse64.log` + loader log) |
 | `scripts\logs\mirror_logs.py [--dest DIR]` | append-only copy of SKSE, crash and Papyrus logs into `%SKYRIM_TOOLS_HOME%\log-mirror`, before the next launch rotates them |
-| `scripts\logs\_paths.py` | module, not a CLI: finds `Documents\My Games` SE-first; `SKYRIM_DOCUMENTS_DIR` overrides |
+| `scripts\logs\_paths.py` | module, not a CLI: finds `Documents\My Games` (runtime-aware via `SKYRIM_GAME_DIR`), plus `exe_version()` |
 | `scripts\save\ess_scan.py list\|info\|plugins\|search\|strings\|forms ...` | read a `.ess` (SE/AE, its own LZ4), never writes; a partial parse reports INCONCLUSIVE |
-| `scripts\save\cosave_info.py COSAVE.skse [--chunks] [--top N]` | SKSE co-save structure to JSON: header, chunk inventory, coverage |
+| `scripts\save\cosave_info.py COSAVE.skse [--chunks] [--top N]` | SKSE co-save v1 plugin-block and chunk inventory + structural diagnostics (exit 1 on any damage) |
 | `scripts\esp\espdiff.py diff OLD NEW \| summary PLUGIN... [--list-overrides]` | what was added, removed or changed between two plugins; masters, new records, overrides |
+| `scripts\esp\plugin_check.py [--plugins-txt PATH] [--data DIR] [--game-dir DIR] [--profile NAME] [--no-mo2] [--json]` | offline active load-order preflight: missing/inactive/order masters, 254/4096 slots, VR ESL, TES4 1.71 headers |
+| `scripts\esp\mod_verify.py verify\|scan\|manifest\|rules\|explain ...` | run vendored CodeHair 0.10.1 (55 rules, lockfile-verified) on a built mod zip or staged folder |
+| `scripts\esp\_mo2.py` | module, not a CLI: shared MO2 `ModOrganizer.ini`, profile, and `modlist.txt` helpers |
+| `scripts\misc\archive_triage.py ARCHIVE... [--data DIR] [--mo2] [--profile NAME] [--game-dir DIR] [--all] [--json OUT]` | preview `.zip` (stdlib) / `.7z`/`.rar` (7-Zip) changes vs MO2 winners, flag outside-`Data/`, scan SKSE DLL exports |
+| `scripts\misc\logging_registry.py scan\|show\|diff ...` | read-only inventory/search/diff of logging & debug switches (MO2-aware, secrets redacted) |
+| `scripts\live\devbench.py [--vr] [--port N\|--url URL] [--pid PID] health\|tools\|inspect\|memory\|log\|events\|console\|call\|snapshot\|diff` | stdlib loopback REST client for DevBench (read-only by default, `--write` + health gate for mutations) |
+| `scripts\run_devbench.cmd` | launcher for optional `devbench` MCP bridge (`devbench-bridge.exe`) |
 | `scripts\run_sage_havok.cmd` | launch SageHavokEditor GUI (`tools\SageHavokEditor\SageHavokEditor.exe`) |
 | `scripts\re\addrlib.py id\|off\|dump ...` | REL::ID ↔ RVA of `SkyrimSE.exe` (needs the Address Library `.bin`) |
 | `scripts\re\build_id_names.py [SRC_DIR...]` | rebuild `data/se_id_names.tsv` (maintainer only) |

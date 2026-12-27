@@ -59,9 +59,7 @@ is never presented as fact.
    - Scripts: `Scripts\*.pex` in the mod folder.
    - Assets: `housecarl_asset_status` says which mod wins a path.
    Not on disk = a new mod.
-5. **Runtime build** (anything with a DLL): does a build for this runtime exist — in this mod, a separate page, or a
-   port? None = `NO-VR-BUILD` (or the SE/AE equivalent). A page *claiming* support is provisional: only the archive's
-   DLL and then the SKSE log line prove it loads. Look for an **old-named sibling** DLL on disk: SKSE loads both.
+5. **Runtime build** (anything with a DLL): does a build for this exact runtime exist (SE `1.5.97` vs AE `1.6.x`/`1.7.x` vs GOG `1.6.1179` vs VR `1.4.15`), with the matching Address Library (`version-1-5-97-0.bin` vs `versionlib-<ver>.bin` vs `version-1-4-15-0.csv`)? None = `NO-RUNTIME-BUILD` (or `NO-VR-BUILD` on VR). A page *claiming* support is provisional: only the archive's DLL and then the SKSE log line prove it loads. Look for an **old-named sibling** DLL on disk: SKSE loads both.
 6. **Map the changelog and file list onto rubric rows.** "The author says it is safe to update" is evidence, not a
    verdict.
 7. **Fit with this install:** are the requirements present at the needed version? Does it overlap something installed
@@ -100,8 +98,11 @@ Stage 2 by default, because changelogs leave things out.
 ## Stage 2 — file review, only for the mods Stage 1 left open
 
 1. **Get the archive** from the user. Ask where their downloads are before asking for a file.
-2. **Compare it with the install**, file by file: what is new, what is the same, what changed. A changed file is either
-   the update or the user's own edit — the listing cannot tell you which.
+2. **Compare it with the install**, file by file, before extracting:
+   `python scripts\misc\archive_triage.py <archive.zip|.7z|.rar>` (stdlib for `.zip`; 7-Zip CLI for `.7z`/`.rar`). It
+   checks `NEW`/`SAME`/`CHANGED`/`NO CRC` against MO2 winners (or `--data <mod>`), flags anything outside `Data/`,
+   groups FOMOD options, and scans DLLs in memory for SKSE exports and VR markers. A changed file is either the update
+   or the user's own edit — the listing cannot tell you which.
 3. **Is the installed copy pristine?** Users fix conflicts by editing plugins, and an update silently overwrites those
    fixes. Hash the installed plugin against the **original archive of the same version** (not the manager's staging copy:
    a hardlinked staging file changes together with the installed one). If no original exists for that version, say so
@@ -131,14 +132,17 @@ Never install a whole approved list at once. Small waves: DLL-only updates first
 scripted or quest mods one at a time. Activating a plugin that is on disk but inactive **counts as adding it**. Between
 waves the user plays and confirms the game is healthy, so a problem traces to one small wave.
 
-Before each wave: the user backs up the save they continue (`.ess` **and** `.skse`) and the load order files. A new mod
-goes into a **new mod folder the user enables**; never into another author's folder, never a bare copy into `Data/`.
+Before each wave: the user backs up the save they continue (`.ess` **and** `.skse`) and the load order files.
+Optionally capture a read-only character baseline when DevBench is running:
+`python scripts\live\devbench.py snapshot before.json` (and `diff before.json after.json` after the wave).
+A new mod goes into a **new mod folder the user enables**; never into another author's folder, never a bare copy into `Data/`.
 
 ## After installing, every wave
 
+- Active load-order preflight: `python scripts\esp\plugin_check.py`.
 - The SKSE log line for each touched DLL (`skse_load_status.py`).
 - The Papyrus log for `does not match existing signature`, `Cannot open store`, `not found`, and
-  `Replacing native function` (a stale duplicate plugin): `papyrus_triage.py`.
+  `Replacing native function` (a stale duplicate plugin): `papyrus_triage.py` (or `postmortem.py` for the combined view).
 - A game load by the user. RISKY items one at a time, with a checkpoint save between.
 
 ## Record what you learn

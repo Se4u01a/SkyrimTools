@@ -3,9 +3,9 @@
     Print the MCP server configuration of this machine for any agent client, and optionally link the skills.
 
 .DESCRIPTION
-    SkyrimTools ships three stdio MCP servers behind .cmd launchers: housecarl (live MO2 load order), pyghidra-mcp
-    (headless Ghidra) and the optional skylink (SkyLink AI, the running game), plus skyrim-gateway (a shared per-user
-    daemon fronting all three). .mcp.json in the repo root is the Claude Code form and uses ${CLAUDE_PLUGIN_ROOT},
+    SkyrimTools ships four stdio MCP servers behind .cmd launchers: housecarl (live MO2 load order), pyghidra-mcp
+    (headless Ghidra), optional skylink (SkyLink AI, the running game) and optional devbench (DevBench stdio bridge,
+    the running game), plus skyrim-gateway (a shared per-user daemon fronting all four). .mcp.json in the repo root is the Claude Code form and uses ${CLAUDE_PLUGIN_ROOT},
     which no other client understands. This script prints the servers in the shape a given client expects, with this
     repo's absolute paths, plus the file it belongs in. Pass -Gateway to emit the single skyrim-gateway server instead.
 
@@ -58,7 +58,8 @@ $gatewayPath = Join-Path $Repo 'scripts\run_gateway.cmd'
 $housecarl = Join-Path $Repo 'scripts\run_housecarl.cmd'
 $ghidra = Join-Path $Repo 'scripts\re\run_ghidra_mcp.cmd'
 $skylink = Join-Path $Repo 'scripts\run_skylink.cmd'
-foreach ($launcher in @($gatewayPath, $housecarl, $ghidra, $skylink)) {
+$devbench = Join-Path $Repo 'scripts\run_devbench.cmd'
+foreach ($launcher in @($gatewayPath, $housecarl, $ghidra, $skylink, $devbench)) {
     if (-not (Test-Path -LiteralPath $launcher)) { throw "launcher missing: $launcher (incomplete checkout?)" }
 }
 if ($Portable) {
@@ -66,6 +67,7 @@ if ($Portable) {
     $housecarl = '%SKYRIM_TOOLS_REPO%\scripts\run_housecarl.cmd'
     $ghidra = '%SKYRIM_TOOLS_REPO%\scripts\re\run_ghidra_mcp.cmd'
     $skylink = '%SKYRIM_TOOLS_REPO%\scripts\run_skylink.cmd'
+    $devbench = '%SKYRIM_TOOLS_REPO%\scripts\run_devbench.cmd'
 }
 
 $configPaths = @{
@@ -180,15 +182,16 @@ $gw = New-StdioServer $gatewayPath -WithType
 $hc = New-StdioServer $housecarl -WithType
 $gh = New-StdioServer $ghidra -WithType
 $sl = New-StdioServer $skylink -WithType
+$db = New-StdioServer $devbench -WithType
 
 Write-Section "MCP servers for $Client"
 Write-Host ('  config: ' + $configPaths[$Client]) -ForegroundColor DarkGray
 Write-Host '  launchers read the SKYRIM_* user variables themselves; no env block is needed.'
 if ($Gateway) {
-    Write-Host '  skyrim-gateway fronts housecarl, pyghidra-mcp and skylink through one shared daemon (use gateway_status).'
+    Write-Host '  skyrim-gateway fronts housecarl, pyghidra-mcp, skylink and devbench through one shared daemon (use gateway_status).'
 } else {
     Write-Host '  startup: houseCARL a few seconds, pyghidra-mcp 20-60 s (JVM) - raise the client timeout if it gives up.'
-    Write-Host '  skylink is optional (setup.cmd -SkyLink): it starts without the game and answers only while Skyrim runs.'
+    Write-Host '  skylink and devbench are optional (setup.cmd -SkyLink / -DevBench): live tools answer only while Skyrim runs.'
 }
 
 switch ($Client) {
@@ -217,6 +220,11 @@ startup_timeout_sec = 300
 command = "cmd.exe"
 args = ["/c", '$skylink']
 startup_timeout_sec = 60
+
+[mcp_servers.devbench]
+command = "cmd.exe"
+args = ["/c", '$devbench']
+startup_timeout_sec = 30
 "@
         }
     }
@@ -229,6 +237,7 @@ startup_timeout_sec = 60
                         housecarl      = [pscustomobject]@{ type = 'local'; command = @('cmd.exe', '/c', $housecarl); enabled = $true }
                         'pyghidra-mcp' = [pscustomobject]@{ type = 'local'; command = @('cmd.exe', '/c', $ghidra); enabled = $true }
                         skylink        = [pscustomobject]@{ type = 'local'; command = @('cmd.exe', '/c', $skylink); enabled = $true }
+                        devbench       = [pscustomobject]@{ type = 'local'; command = @('cmd.exe', '/c', $devbench); enabled = $true }
                     }
                 })
         }
@@ -237,7 +246,7 @@ startup_timeout_sec = 60
         if ($Gateway) {
             Show-Json ([pscustomobject]@{ servers = [pscustomobject]@{ 'skyrim-gateway' = $gw } })
         } else {
-            Show-Json ([pscustomobject]@{ servers = [pscustomobject]@{ housecarl = $hc; 'pyghidra-mcp' = $gh; skylink = $sl } })
+            Show-Json ([pscustomobject]@{ servers = [pscustomobject]@{ housecarl = $hc; 'pyghidra-mcp' = $gh; skylink = $sl; devbench = $db } })
         }
     }
     { $_ -in @('cursor', 'windsurf', 'cline', 'gemini', 'json') } {
@@ -247,14 +256,15 @@ startup_timeout_sec = 60
             $plainHc = New-StdioServer $housecarl
             $plainGh = New-StdioServer $ghidra
             $plainSl = New-StdioServer $skylink
-            Show-Json ([pscustomobject]@{ mcpServers = [pscustomobject]@{ housecarl = $plainHc; 'pyghidra-mcp' = $plainGh; skylink = $plainSl } })
+            $plainDb = New-StdioServer $devbench
+            Show-Json ([pscustomobject]@{ mcpServers = [pscustomobject]@{ housecarl = $plainHc; 'pyghidra-mcp' = $plainGh; skylink = $plainSl; devbench = $plainDb } })
         }
     }
     'claude' {
         if ($Gateway) {
             Show-Json ([pscustomobject]@{ mcpServers = [pscustomobject]@{ 'skyrim-gateway' = $gw } })
         } else {
-            Show-Json ([pscustomobject]@{ mcpServers = [pscustomobject]@{ housecarl = $hc; 'pyghidra-mcp' = $gh; skylink = $sl } })
+            Show-Json ([pscustomobject]@{ mcpServers = [pscustomobject]@{ housecarl = $hc; 'pyghidra-mcp' = $gh; skylink = $sl; devbench = $db } })
         }
         Write-Host ''
         Write-Host '  Normally nothing to paste: setup.cmd registered the plugin. By hand:' -ForegroundColor DarkGray
@@ -303,6 +313,13 @@ if ($LASTEXITCODE -eq 0) {
     Write-Host "  skylink       ready: $slPath (tools answer only while the game runs)" -ForegroundColor Green
 } else {
     Write-Host '  skylink       not installed - optional, setup.cmd -SkyLink' -ForegroundColor Yellow
+}
+$dbOverride = [Environment]::GetEnvironmentVariable('DEVBENCH_BRIDGE_EXE', 'User')
+$dbPath = & (Join-Path $Repo 'scripts\run_devbench.cmd') --check-install $home_ $dbOverride
+if ($LASTEXITCODE -eq 0) {
+    Write-Host "  devbench      ready: $dbPath (tools answer only while the game runs)" -ForegroundColor Green
+} else {
+    Write-Host '  devbench      not installed - optional, setup.cmd -DevBench' -ForegroundColor Yellow
 }
 $repoVar = [Environment]::GetEnvironmentVariable('SKYRIM_TOOLS_REPO', 'User')
 if (-not $repoVar) {

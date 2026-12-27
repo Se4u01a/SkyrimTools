@@ -23,6 +23,7 @@ can and fails with a readable message:
 | `housecarl` | `<REPO>\scripts\run_housecarl.cmd` | `%HOUSECARL_EXE%` (default `%SKYRIM_TOOLS_HOME%\housecarl\server\housecarl-mcp.exe`) and .NET Runtime 10 x64 |
 | `pyghidra-mcp` | `<REPO>\scripts\re\run_ghidra_mcp.cmd` | `%SKYRIM_RE_DIR%` with `venv\Scripts\pyghidra-mcp.exe`, `jdk-*`, `ghidra_*_PUBLIC` (`setup.cmd -Ghidra`) |
 | `skylink` | `<REPO>\scripts\run_skylink.cmd` | optional: `setup.cmd -SkyLink` installs `SkyrimMCP.dll` for .NET 10. Set `SKYLINK_EXE` to override the server path. Live tools require Skyrim running through SKSE with the `SkyLink AI` mod enabled. |
+| `devbench` | `<REPO>\scripts\run_devbench.cmd` | optional: `setup.cmd -DevBench` installs `devbench-bridge.exe` outside MO2's VFS and the `DevBench` SKSE mod. Set `DEVBENCH_BRIDGE_EXE` to override the bridge path and `DEVBENCH_GAME=vr` for Skyrim VR (default `se`). Live tools require Skyrim running through SKSE with `DevBench` enabled; direct HTTP MCP fallback is `http://127.0.0.1:8920/mcp` (8921 VR), which drops on every game restart. |
 
 Start the wrapper in a terminal first when something is wrong — it prints the reason (missing exe, missing runtime,
 incomplete Ghidra workspace) and exits 1.
@@ -203,6 +204,7 @@ houseCARL has no HTTP mode in the installed release; use the stdio wrapper.
 - **`/mcp` says failed / the client shows the server as crashed.** Run the `.cmd` in a terminal: the wrapper names the
   missing piece. `scripts\agents\doctor.ps1` checks the same paths against the environment variables.
 - **`skylink` connects but every tool fails.** Its server starts without the game; the tools answer only while Skyrim runs through SKSE with the `SkyLink AI` mod enabled in MO2 (pipe `\\.\pipe\SkyrimMCP`).
+- **`devbench` says it cannot find an install or game not running.** Launch Skyrim once with the `DevBench` mod enabled so it writes `%LOCALAPPDATA%\devbench\se\runtime.json` (VR: `vr`). Unlike direct `http://127.0.0.1:8920/mcp`, `devbench-bridge.exe` survives game restarts.
 - **Environment variables were set after the client started.** GUI clients inherit the environment of their parent
   process; restart the client (or sign out and back in) after `setup.cmd`.
 - **Two agents, one load order.** Several clients may keep a houseCARL instance each — reading is harmless, but do not

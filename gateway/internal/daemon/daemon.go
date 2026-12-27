@@ -89,15 +89,16 @@ func New(opts Options) *Daemon {
 	d.server = mcp.NewServer(&mcp.Implementation{Name: "skyrim-gateway", Version: opts.Version}, &mcp.ServerOptions{
 		Instructions: "SkyrimTools facade over several backends; every tool description starts with its backend in " +
 			"brackets: [housecarl] MO2 load order, records, patches, Papyrus, BSA, NIF, Nexus; [ghidra] decompile " +
-			"SkyrimSE.exe and DLLs; [skylink] the RUNNING game (read freely, change it only when the user asks). " +
-			"gateway_status shows which backends are installed, running or missing and how to install them; a backend " +
-			"starts on its first call, so the first call to Ghidra can take a minute.",
+			"SkyrimSE.exe and DLLs; [skylink] and [devbench] the RUNNING game (read freely, change it only when the " +
+			"user asks). gateway_status shows which backends are installed, running or missing and how to install " +
+			"them; a backend starts on its first call, so the first call to Ghidra can take a minute.",
 	})
 	d.addGatewayTools()
 	for _, s := range opts.Specs {
 		b := backend.New(s, opts.Env, opts.Version)
 		b.OnProgress = d.forwardProgress
 		b.OnStarted = d.refreshTools
+		b.OnToolsChanged = d.refreshToolsForce
 		d.backends = append(d.backends, b)
 		d.refreshMu[s.Name] = &sync.Mutex{}
 		if tools := d.loadCache(s.Name); tools != nil {
@@ -146,13 +147,22 @@ func (d *Daemon) Discover(ctx context.Context, quick time.Duration) <-chan struc
 // vanished ones go) and the cache. Serialized per backend and deduplicated per start count so Discover and OnStarted
 // never race on ListTools or the cache file.
 func (d *Daemon) refreshTools(b *backend.Backend) {
+	d.refreshToolsMode(b, false)
+}
+
+// refreshToolsForce re-lists even when the current start count was already refreshed (used for tools/list_changed).
+func (d *Daemon) refreshToolsForce(b *backend.Backend) {
+	d.refreshToolsMode(b, true)
+}
+
+func (d *Daemon) refreshToolsMode(b *backend.Backend, force bool) {
 	rmu := d.refreshMu[b.Name]
 	if rmu != nil {
 		rmu.Lock()
 		defer rmu.Unlock()
 	}
 	starts := b.Snapshot().Starts
-	if starts > 0 {
+	if !force && starts > 0 {
 		d.mu.Lock()
 		done := d.refreshedStart[b.Name] == starts && len(d.owned[b.Name]) > 0
 		d.mu.Unlock()

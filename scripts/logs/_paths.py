@@ -31,12 +31,85 @@ folder) is found where the user sees it.
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
 GAME_FOLDERS = ("Skyrim Special Edition", "Skyrim Special Edition GOG", "Skyrim Special Edition EPIC",
                 "Skyrim VR", "Skyrim")
+VR_GAME_FOLDERS = ("Skyrim VR", "Skyrim Special Edition", "Skyrim Special Edition GOG",
+                   "Skyrim Special Edition EPIC", "Skyrim")
 DOCS_ENV = "SKYRIM_DOCUMENTS_DIR"
+PRODUCT_VERSION_KEY = "ProductVersion".encode("utf-16-le") + b"\0\0"
+VERSION_TEXT = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+
+
+def exe_version(path):
+    """Return the executable's ProductVersion (major, minor, patch) triple, or None when unreadable.
+
+    SkyrimVR.exe reports its runtime in ProductVersion even when its fixed version resource says 1.0.0.0.
+    """
+    try:
+        data = Path(path).read_bytes()
+    except OSError:
+        return None
+    at = data.find(PRODUCT_VERSION_KEY)
+    if at < 0:
+        return None
+    pos = at + len(PRODUCT_VERSION_KEY)
+    while (pos + 1 < len(data) and data[pos:pos + 2] == b"\0\0"
+           and (pos - at) < len(PRODUCT_VERSION_KEY) + 4):
+        pos += 2
+    end = pos
+    while end + 1 < len(data) and data[end:end + 2] != b"\0\0" and end - pos < 64:
+        end += 2
+    match = VERSION_TEXT.match(data[pos:end].decode("utf-16-le", "replace"))
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
+def _mo2_game_dir():
+    """Read gamePath from SKYRIM_MO2_DIR/ModOrganizer.ini, or '' when unavailable."""
+    mo2 = os.environ.get("SKYRIM_MO2_DIR", "")
+    ini = Path(mo2) / "ModOrganizer.ini" if mo2 else None
+    if not ini or not ini.is_file():
+        return ""
+    try:
+        text = ini.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    m = re.search(r"^\s*gamePath\s*=\s*(.*)$", text, re.M | re.I)
+    if not m:
+        return ""
+    val = m.group(1).strip()
+    val = re.sub(r"^@ByteArray\((.*)\)$", r"\1", val)
+    val = val.replace("\\\\", "\\").strip('"')
+    if not val:
+        return ""
+    return os.path.normpath(os.path.join(mo2, val))
+
+
+def _game_runtime():
+    """Return 'se', 'vr', or '' based on SKYRIM_GAME_DIR (or gamePath in SKYRIM_MO2_DIR/ModOrganizer.ini)."""
+    game = os.environ.get("SKYRIM_GAME_DIR", "")
+    if not game or not Path(game).is_dir():
+        game = _mo2_game_dir()
+    if not game or not Path(game).is_dir():
+        return ""
+    root = Path(game)
+    has_se = (root / "SkyrimSE.exe").is_file()
+    has_vr = (root / "SkyrimVR.exe").is_file()
+    if has_vr and not has_se:
+        return "vr"
+    if has_se and not has_vr:
+        return "se"
+    return ""
+
+
+def runtime_folders(runtime=None):
+    """Game folder names ordered by runtime ('vr' puts Skyrim VR first; default/'se' puts SE/AE first)."""
+    if runtime is None:
+        runtime = _game_runtime()
+    return VR_GAME_FOLDERS if runtime == "vr" else GAME_FOLDERS
 
 
 def _windows_folder(csidl):
@@ -70,16 +143,16 @@ def my_games():
     return Path(home) / "Documents" / "My Games"
 
 
-def game_folders():
+def game_folders(runtime=None):
     """(candidate game folders in priority order, how they were found -- an env variable name or the root)."""
     override = os.environ.get(DOCS_ENV)
     if override:
         return [Path(override)], DOCS_ENV
     root = my_games()
-    return [root / name for name in GAME_FOLDERS], str(root)
+    return [root / name for name in runtime_folders(runtime)], str(root)
 
 
-def find_game_dir(subpath=""):
+def find_game_dir(subpath="", runtime=None):
     """(chosen, others) for "<game folder>/<subpath>".
 
     A candidate is a game folder that actually holds `subpath`, `subpath` may use either separator ("SKSE" or
@@ -89,7 +162,7 @@ def find_game_dir(subpath=""):
     With no candidate at all the answer is the highest-priority name (which may not exist), so the error that
     follows points at a real location instead of printing an empty path.
     """
-    folders, _ = game_folders()
+    folders, _ = game_folders(runtime)
 
     def probe(folder):
         return folder / subpath if subpath else folder
@@ -101,18 +174,28 @@ def find_game_dir(subpath=""):
 
 
 def resolve_dir(env_var, subpath=""):
-    """find_game_dir, with an environment override and a warning on stderr when the choice is ambiguous."""
+    """find_game_dir, with an environment override and a warning when the choice is ambiguous.
+
+    Suppresses the rival-folder warning only when the configured game folder uniquely identifies Skyrim VR and
+    the chosen folder is Skyrim VR/<subpath>; SE/GOG/Epic ambiguity is still warned about.
+    """
     override = os.environ.get(env_var)
     if override:
         return Path(override), []
 
-    chosen, others = find_game_dir(subpath)
-    if others:
+    runtime = _game_runtime()
+    folders, _ = game_folders(runtime)
+    chosen, others = find_game_dir(subpath, runtime=runtime)
+    runtime_decided = (not os.environ.get(DOCS_ENV) and runtime == "vr"
+                       and chosen == (folders[0] / subpath if subpath else folders[0]))
+    if others and not runtime_decided:
         lines = ["[_paths] more than one candidate exists for %s; using:" % (subpath or "the game folder"),
                  "  %s" % chosen]
         lines += ["  ignoring: %s" % other for other in others]
         lines += ["  They can belong to different installs, and the wrong one reads perfectly.",
                   "  If this picked wrong, set %s." % env_var]
+        if not runtime:
+            lines += ["  Set SKYRIM_GAME_DIR to choose by runtime."]
         print("\n".join(lines), file=sys.stderr)
     return chosen, others
 

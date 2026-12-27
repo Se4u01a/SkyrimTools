@@ -25,6 +25,15 @@ checked here).
 - **Orphaned script instances** come from objects removed before their script threads finished, and from uninstalled
   mods. They do not cause serious save bloat but they do mean cleanup was incomplete, and a removed mod's
   `RegisterForUpdate` handlers keep firing and log errors periodically.
+- **`ActiveMagicEffect.psc` natively declares Actor events** (vanilla, not an SKSE addition), including
+  `OnRaceSwitchComplete` — an ability effect script can react to vampire turn/cure and Vampire Lord swaps without
+  attaching a `ReferenceAlias` script.
+- **Two common bind/load log messages:**
+  - `"Unable to bind script X to alias Y on quest Z because their base types do not match"` — plugin attaches a
+    non-`ReferenceAlias` script (e.g. a `Hidden` global-function holder) to an alias. Cosmetic when state lives
+    elsewhere (e.g. SKSE co-save).
+  - `"Script X does not exist"` for a script the plugin references — check the mod's own BSA first; if its other
+    scripts exist and this one is missing, it is an author packaging miss, not a load-order problem.
 
 READ: CK wiki *OnInit*, *Save Files Notes (Papyrus)*.
 

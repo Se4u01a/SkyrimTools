@@ -60,10 +60,11 @@ const failureCooldown = 60 * time.Second
 // Backend is safe for concurrent use. Start is serialised: concurrent first calls wait for one start.
 type Backend struct {
 	Spec
-	Env        []string
-	Version    string
-	OnProgress func(context.Context, *mcp.ProgressNotificationClientRequest)
-	OnStarted  func(*Backend) // called (in its own goroutine) after every successful start
+	Env            []string
+	Version        string
+	OnProgress     func(context.Context, *mcp.ProgressNotificationClientRequest)
+	OnStarted      func(*Backend) // called (in its own goroutine) after every successful start
+	OnToolsChanged func(*Backend) // called (in its own goroutine) on notifications/tools/list_changed
 
 	mu        sync.Mutex
 	startMu   sync.Mutex
@@ -131,8 +132,13 @@ func (b *Backend) Ensure(ctx context.Context) (*mcp.ClientSession, error) {
 	cmd.Stderr = errTail
 	hideWindow(cmd)
 
-	client := mcp.NewClient(&mcp.Implementation{Name: "skyrim-gateway", Version: b.Version},
-		&mcp.ClientOptions{ProgressNotificationHandler: b.OnProgress})
+	clientOpts := &mcp.ClientOptions{ProgressNotificationHandler: b.OnProgress}
+	if b.OnToolsChanged != nil {
+		clientOpts.ToolListChangedHandler = func(context.Context, *mcp.ToolListChangedRequest) {
+			go b.OnToolsChanged(b)
+		}
+	}
+	client := mcp.NewClient(&mcp.Implementation{Name: "skyrim-gateway", Version: b.Version}, clientOpts)
 	cctx, cancel := context.WithTimeout(ctx, b.startTimeout())
 	defer cancel()
 	cs, err := client.Connect(cctx, &mcp.CommandTransport{Command: cmd, TerminateDuration: 3 * time.Second}, nil)

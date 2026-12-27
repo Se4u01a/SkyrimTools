@@ -5,12 +5,13 @@ MCP-серверы. С Claude Code он работает как плагин и 
 и серверы те же для любого агента (Codex, VS Code/Copilot, Cursor, Windsurf, Cline, Gemini CLI, opencode) — см.
 раздел «Другие агенты» ниже и [AGENTS.md](AGENTS.md).
 
-Три MCP-сервера (третий — по желанию):
+Четыре MCP-сервера (третий и четвёртый — по желанию):
 
 - **houseCARL** читает и пишет load order живого экземпляра MO2: записи плагинов, конфликты, патчи в новый ESP,
   (де)компиляция Papyrus, BSA, NIF, поиск на Nexus.
 - **pyghidra-mcp** — Ghidra без интерфейса, для декомпиляции SkyrimSE.exe и чужих SKSE-DLL. Ставится по желанию.
 - **skylink** — мост к **запущенной** игре через SkyLink AI. Ставится отдельно (`-SkyLink`), без него набор работает как раньше.
+- **devbench** — локальный MCP/REST-мост к **запущенной** игре (DevBench + `devbench-bridge.exe`). Ставится отдельно (`-DevBench`).
 
 Что всё это умеет, с примерами запросов: **[FEATURES.md](FEATURES.md)**.
 
@@ -55,6 +56,7 @@ setup.cmd -HousecarlVersion latest          самый свежий релиз h
 setup.cmd -HousecarlFromSource              собрать houseCARL из исходников (см. ниже про портативные сборки)
 setup.cmd -NoPapyrus                        не ставить компилятор Papyrus (тогда нужен Creation Kit)
 setup.cmd -SkyLink                          поставить SkyLink AI: сервер и две DLL плагина в папку мода MO2
+setup.cmd -DevBench                         поставить DevBench: devbench-bridge.exe вне VFS и SKSE-плагин в новый мод MO2
 setup.cmd -Yes                              без вопросов, всё по умолчанию
 setup.cmd -Uninstall                        убрать плагин и переменные (папку установки — после вопроса)
 ```
@@ -101,6 +103,8 @@ setup.cmd -Uninstall                        убрать плагин и пер�
 | регистрация плагина | `%USERPROFILE%\.claude\settings.json` (рядом — `settings.json.skyrimtools.bak`) |
 | SkyLink AI, сервер (только `-SkyLink`, SHA-256 проверяется) | `%LOCALAPPDATA%\SkyrimTools\skylink\server` |
 | SkyLink AI, SKSE-плагин (только `-SkyLink`) | новая папка мода MO2 `SkyLink AI` — включить её в MO2 нужно самому |
+| DevBench, `devbench-bridge.exe` (только `-DevBench`, SHA-256 проверяется) | `%LOCALAPPDATA%\SkyrimTools\devbench` (вне VFS MO2) |
+| DevBench, SKSE-плагин и записи (только `-DevBench`) | новая папка мода MO2 `DevBench` — включить её в MO2 нужно самому |
 
 Мод `SkyLink AI` установщик кладёт выключенным: включи его в левой панели MO2 (F5 — обновить список) и запускай игру через SKSE.
 
