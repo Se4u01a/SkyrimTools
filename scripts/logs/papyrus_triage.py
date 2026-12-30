@@ -214,7 +214,14 @@ def main(argv):
         path = Path(logfile)
     else:
         log_dir = _paths.resolve_dir("PAPYRUS_LOG_DIR", "Logs/Script")[0]
-        candidates = sorted(log_dir.glob(LOG_NAME), key=lambda p: p.stat().st_mtime, reverse=True)
+        raw_cands = []
+        for p in log_dir.glob(LOG_NAME):
+            try:
+                raw_cands.append((p.stat().st_mtime, p))
+            except OSError:
+                continue
+        raw_cands.sort(key=lambda item: item[0], reverse=True)
+        candidates = [p for _, p in raw_cands]
         if not candidates:
             print("No %s found in %s" % (LOG_NAME, log_dir), file=sys.stderr)
             print("Launch the game with a Papyrus log enabled, or pass the log as an argument.", file=sys.stderr)
@@ -226,10 +233,13 @@ def main(argv):
         return 2
 
     age_days = None
-    if auto_selected:
-        age_days = (time.time() - path.stat().st_mtime) / 86400.0
-
-    entries, total_lines, undated = parse(path)
+    try:
+        if auto_selected:
+            age_days = (time.time() - path.stat().st_mtime) / 86400.0
+        entries, total_lines, undated = parse(path)
+    except OSError as exc:
+        print("Cannot read %s: %s" % (path, exc), file=sys.stderr)
+        return 2
 
     # --- denominator FIRST, before any finding -------------------------------
     print("=" * 78)

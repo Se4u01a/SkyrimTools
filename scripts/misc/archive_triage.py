@@ -27,9 +27,12 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unicodedata
 import zipfile
 import zlib
+
+MAX_DLL_BYTES = 64 * 1024 * 1024
 
 HERE = Path(__file__).resolve().parent
 SCRIPTS = HERE.parent
@@ -157,16 +160,32 @@ def read_member_bytes(sevenz, arc, inner):
     if arc.lower().endswith(".zip"):
         try:
             with zipfile.ZipFile(arc, "r") as zf:
-                return zf.read(inner)
+                info = zf.getinfo(inner)
+                if info.file_size > MAX_DLL_BYTES:
+                    return b""
+                with zf.open(info, "r") as stream:
+                    data = stream.read(MAX_DLL_BYTES + 1)
+                return b"" if len(data) > MAX_DLL_BYTES else data
         except (OSError, KeyError, zipfile.BadZipFile, RuntimeError):
             return b""
-    if not sevenz:
+    if not sevenz or inner.startswith("@"):
         return b""
     try:
         r = run_7z(sevenz, ["e", "-so", "-spd", arc, "--", inner])
-        return r.stdout if r.returncode == 0 else b""
+        if r.returncode != 0 or len(r.stdout) > MAX_DLL_BYTES:
+            return b""
+        return r.stdout
     except (OSError, subprocess.TimeoutExpired):
         return b""
+
+
+def has_traversal(path):
+    if not path or "\x00" in path:
+        return True
+    if path.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", path):
+        return True
+    segs = [s for s in re.split(r"[\\/]", path) if s]
+    return any(s == ".." for s in segs)
 
 
 def map_entry(path):
@@ -202,21 +221,28 @@ def is_fomod_meta(path):
 
 
 def destination(rel, base, data, game):
-    root = data if base == "data" else (game if game is not None else data.parent)
+    root = (data if base == "data" else (game if game is not None else data.parent)).resolve()
     dest = Path(os.path.normpath(os.path.join(str(root), rel.replace("/", os.sep))))
     try:
-        inside = os.path.commonpath([str(dest).lower(), str(data).lower()]) == os.path.normpath(str(data)).lower()
-    except ValueError:
+        dest_res = dest.resolve()
+        data_res = data.resolve()
+        inside = dest_res.is_relative_to(data_res)
+        in_root = dest_res.is_relative_to(root)
+    except (OSError, ValueError):
         inside = False
-    return dest, inside
+        in_root = False
+    return dest, inside, in_root
 
 
-def locate_existing(rel, base, dest, inside, mo2_roots):
+def locate_existing(rel, base, dest, inside, in_root, mo2_roots):
+    if not in_root:
+        return None
     if inside and mo2_roots and base == "data":
         rel_os = rel.replace("/", os.sep)
         for root in mo2_roots:
-            cand = Path(root) / rel_os
-            if cand.is_file():
+            root_res = Path(root).resolve()
+            cand = (root_res / rel_os).resolve()
+            if cand.is_relative_to(root_res) and cand.is_file():
                 return cand
     return dest if dest.is_file() else None
 
@@ -302,12 +328,22 @@ def triage(sevenz, arc, data, game, runtime, mo2_roots):
         return out
     out["listed"] = len(files)
     for f in files:
-        prefix, rel, base = map_entry(f["Path"])
-        if rel is None:
+        if has_traversal(f["Path"]):
             out["unmapped"].append(f["Path"])
+            out.setdefault("traversal", []).append(f["Path"])
             continue
-        dest, inside = destination(rel, base, data, game)
-        existing = locate_existing(rel, base, dest, inside, mo2_roots)
+        prefix, rel, base = map_entry(f["Path"])
+        if rel is None or has_traversal(rel):
+            out["unmapped"].append(f["Path"])
+            if rel is not None and has_traversal(rel):
+                out.setdefault("traversal", []).append(f["Path"])
+            continue
+        dest, inside, in_root = destination(rel, base, data, game)
+        if not in_root:
+            out["unmapped"].append(f["Path"])
+            out.setdefault("traversal", []).append(f["Path"])
+            continue
+        existing = locate_existing(rel, base, dest, inside, in_root, mo2_roots)
         if existing is None:
             kind = "NEW"
         else:
@@ -370,6 +406,11 @@ def show(t, runtime, show_all):
         ex = ",".join(d["exports"]) or "none found"
         print("  DLL %s [%s]  %s  (SKSE exports: %s)"
               % (clean(d["entry"]), clean(d["group"]), dll_verdict(d, runtime), ex))
+    if t.get("traversal"):
+        print("  !! TRAVERSAL: %d archive entry(ies) attempt path escape (skipped without stat/CRC):"
+              % len(t["traversal"]))
+        for u in t["traversal"]:
+            print("     !! TRAVERSAL %s" % clean(u))
     if t["unmapped"]:
         installer = [u for u in t["unmapped"] if is_fomod_meta(u)]
         print("  not under a Data root: %d (%d of them the FOMOD installer's own files)"
@@ -445,7 +486,11 @@ def main(argv=None):
     arcs = []
     for a in (x.strip() for x in pos if x.strip()):
         if os.path.isdir(a):
-            arcs += sorted(os.path.join(a, f) for f in os.listdir(a) if f.lower().endswith(ARCHIVE_EXT))
+            try:
+                arcs += sorted(os.path.join(a, f) for f in os.listdir(a) if f.lower().endswith(ARCHIVE_EXT))
+            except OSError as exc:
+                print("ERROR: cannot list %s: %s" % (a, exc), file=sys.stderr)
+                return 2
         else:
             arcs.append(a)
     if not arcs:
@@ -496,8 +541,31 @@ def main(argv=None):
     print("=" * 78)
     print("%d archive(s); %d could not be listed" % (len(arcs), unreadable))
     if jout:
-        with open(jout, "w", encoding="utf-8") as fh:
-            json.dump(results, fh, indent=2, ensure_ascii=False)
+        out_path = Path(jout).resolve()
+        if out_path.is_symlink() or (Path(jout).exists() and Path(jout).is_symlink()):
+            print("ERROR: refusing to write --json to symlink %s" % jout, file=sys.stderr)
+            return 2
+        data_res = data.resolve()
+        if out_path == data_res or out_path.is_relative_to(data_res):
+            print("ERROR: refusing to write --json inside Data folder: %s" % jout, file=sys.stderr)
+            return 2
+        if game is not None and (out_path == game.resolve() or out_path.is_relative_to(game.resolve())):
+            print("ERROR: refusing to write --json inside game folder: %s" % jout, file=sys.stderr)
+            return 2
+        try:
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp_name = tempfile.mkstemp(prefix=".archive-triage-", dir=str(out_path.parent))
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+                    json.dump(results, fh, indent=2, ensure_ascii=False)
+                os.replace(tmp_name, out_path)
+            except BaseException:
+                if os.path.exists(tmp_name):
+                    os.unlink(tmp_name)
+                raise
+        except OSError as exc:
+            print("ERROR: cannot write --json %s: %s" % (jout, exc), file=sys.stderr)
+            return 2
     if not ok:
         return 1
     return 2 if unreadable else 0

@@ -129,6 +129,8 @@ $Pins = @{
     GdtSeSha   = 'a91554bd821c558389d1f2dd66d4359d0d3a7a04d2518d10c74d1c0161571c7c'
     GdtAeFile  = 'CommonLibSSE_AE_b93280e.gdt'
     GdtAeSha   = 'a2aaf7c92fffeccc323da7fb70938d474a9d3fdacab8046ce6f5bd9932ba16af'
+    # houseCARL v2.2.3 SHA-256 (pinned in CI selftest.yml too).
+    HousecarlV223Sha = '9ccf4c68843c0c025ff930911247438ea849eef5e33e34bda9dc2b7f2c0ad9a6'
     # ida-pro-mcp (MIT), github.com/mrexodia/ida-pro-mcp (idalib-mcp headless supervisor).
     IdaMcpTag    = 'v2.0.0'
     IdaMcpCommit = '127f4da7aaad8a5eceee98b28a82f7387d22cb4f'
@@ -144,7 +146,12 @@ function Say([string]$Text) { Write-Host $Text }
 function Step([string]$Text) { Write-Host ''; Write-Host "== $Text" -ForegroundColor Cyan }
 function Ok([string]$Text) { Write-Host "   OK  $Text" -ForegroundColor Green }
 function Warn([string]$Text) { Write-Host "   !!  $Text" -ForegroundColor Yellow; $script:Warnings += $Text }
-function Fail([string]$Text) { Write-Host ''; Write-Host "ОШИБКА: $Text" -ForegroundColor Red; exit 1 }
+function Cleanup-Temp {
+    if ($script:Temp -and (Test-Path -LiteralPath $script:Temp)) {
+        Remove-Item -LiteralPath $script:Temp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+function Fail([string]$Text) { Cleanup-Temp; Write-Host ''; Write-Host "ОШИБКА: $Text" -ForegroundColor Red; exit 1 }
 $script:Warnings = @()
 
 function Ask([string]$Question, [string]$Default) {
@@ -194,9 +201,11 @@ function Get-TempDir {
 function Get-File([string]$Url, [string]$Sha256, [string]$What, [switch]$NoHash) {
     $dir = Join-Path (Get-TempDir) ([guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Force $dir | Out-Null
-    $file = Join-Path $dir ([Uri]::UnescapeDataString(($Url -split '/')[-1]))
+    $safeName = [IO.Path]::GetFileName(([Uri]$Url).LocalPath)
+    if (-not $safeName -or $safeName -match '[\\/:*?"<>|]|\.\.') { $safeName = 'download.bin' }
+    $file = Join-Path $dir $safeName
     Say "   скачиваю $What ..."
-    Invoke-Native { & curl.exe -L --fail --retry 3 --silent --show-error -o $file $Url }
+    Invoke-Native { & curl.exe -L --fail --retry 3 --connect-timeout 30 --max-time 600 --silent --show-error -o $file $Url }
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $file)) { Fail "не удалось скачать $Url" }
     if ($Sha256) {
         $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLower()
@@ -257,7 +266,7 @@ function Stop-GatewayForUpdate([string]$Gateway) {
     if (-not (Test-Path -LiteralPath $Gateway -PathType Leaf)) { return }
     $raw = Invoke-Native { & $Gateway status 2>$null }
     if ($LASTEXITCODE -ne 0) { return }
-    $status = ($raw -join "`n") | ConvertFrom-Json
+    try { $status = ($raw -join "`n") | ConvertFrom-Json } catch { Warn 'не удалось разобрать вывод skyrim-gateway status'; return }
     # В sessions учитывается и эта диагностическая сессия.
     if ($status.sessions -gt 1) { Fail 'skyrim-gateway используется. Закрой все MCP-клиенты и запусти setup ещё раз.' }
     $daemon = Get-Process -Id $status.pid -ErrorAction SilentlyContinue
@@ -277,7 +286,7 @@ function Install-Gateway([string]$Gateway, [string]$Tag) {
         }
     }
     $repoUrl = 'https://api.github.com/repos/Se4u01a/SkyrimTools'
-    try { $release = Invoke-RestMethod -Uri "$repoUrl/releases/tags/$Tag" -Headers @{ 'User-Agent' = 'SkyrimTools-setup' } }
+    try { $release = Invoke-RestMethod -Uri "$repoUrl/releases/tags/$Tag" -TimeoutSec 60 -Headers @{ 'User-Agent' = 'SkyrimTools-setup' } }
     catch {
         if ($_.Exception.Response.StatusCode -eq 404) {
             Warn "релиз SkyrimTools $Tag ещё не опубликован. При необходимости собери шлюз по gateway/README.md."
@@ -300,7 +309,7 @@ function Install-Gateway([string]$Gateway, [string]$Tag) {
     $backup = "$stage.bak"
     try {
         Copy-Item -LiteralPath $download -Destination $stage
-        Stop-GatewayForUpdate $download
+        Stop-GatewayForUpdate $Gateway
         if (Test-Path -LiteralPath $Gateway) { [IO.File]::Replace($stage, $Gateway, $backup) }
         else { [IO.File]::Move($stage, $Gateway) }
     }
@@ -517,7 +526,10 @@ function Write-Settings($Settings) {
     New-Item -ItemType Directory -Force $ClaudeDir | Out-Null
     if (Test-Path -LiteralPath $SettingsPath) { Copy-Item -LiteralPath $SettingsPath -Destination "$SettingsPath.skyrimtools.bak" -Force }
     $json = $Settings | ConvertTo-Json -Depth 64
-    [IO.File]::WriteAllText($SettingsPath, $json, (New-Object Text.UTF8Encoding $false))
+    $stage = "$SettingsPath.$([guid]::NewGuid().ToString('N')).tmp"
+    [IO.File]::WriteAllText($stage, $json, (New-Object Text.UTF8Encoding $false))
+    if (Test-Path -LiteralPath $SettingsPath) { [IO.File]::Replace($stage, $SettingsPath, "$SettingsPath.skyrimtools.bak") }
+    else { [IO.File]::Move($stage, $SettingsPath) }
 }
 
 function Set-Prop($Object, [string]$Name, $Value) {
@@ -625,14 +637,18 @@ if ($Uninstall) {
             else { Say "   мод оставлен: $dbMod" }
         }
     }
-    foreach ($n in $EnvNames) { if (Get-UserEnv $n) { [Environment]::SetEnvironmentVariable($n, $null, 'User'); Ok "переменная $n удалена" } }
+    $removeHome = $false
     if ($home_ -and (Test-Path -LiteralPath $home_)) {
-        if (AskYesNo "Удалить папку установки $home_ (шлюз, houseCARL, Ghidra, проекты Ghidra)?" $false) {
+        $removeHome = AskYesNo "Удалить папку установки $home_ (шлюз, houseCARL, Ghidra, проекты Ghidra)?" $false
+        if ($removeHome) {
             Stop-GatewayForUpdate (Join-Path $home_ 'gateway\skyrim-gateway.exe')
-            Remove-Item -LiteralPath $home_ -Recurse -Force; Ok "$home_ удалена"
         }
-        else { Say "   папка оставлена: $home_" }
     }
+    foreach ($n in $EnvNames) { if (Get-UserEnv $n) { [Environment]::SetEnvironmentVariable($n, $null, 'User'); Ok "переменная $n удалена" } }
+    if ($removeHome) {
+        Remove-Item -LiteralPath $home_ -Recurse -Force; Ok "$home_ удалена"
+    }
+    elseif ($home_ -and (Test-Path -LiteralPath $home_)) { Say "   папка оставлена: $home_" }
     Say ''
     Say 'Готово. Перезапусти Claude Code. Папку с репозиторием удали сам, если она больше не нужна.'
     exit 0
@@ -677,6 +693,7 @@ if (-not $Yes -or -not $Mo2Dir) {
     }
 }
 elseif (-not (Test-Path -LiteralPath (Join-Path $Mo2Dir 'ModOrganizer.ini'))) { Fail "в $Mo2Dir нет ModOrganizer.ini" }
+else { $Mo2Dir = (Resolve-Path -LiteralPath $Mo2Dir).Path.TrimEnd('\') }
 
 $GameDir = Find-GameDir $Mo2Dir
 $gameVersion = if ($GameDir) { (Get-Item -LiteralPath (Join-Path $GameDir 'SkyrimSE.exe')).VersionInfo.FileVersion } else { $null }
@@ -795,7 +812,7 @@ else {
         else {
             $asset = $release.assets | Where-Object { $_.name -like 'houseCARL-*.zip' } | Select-Object -First 1
             if (-not $asset) { Fail "в релизе houseCARL $tag нет архива houseCARL-*.zip" }
-            $sha = if ($asset.digest -like 'sha256:*') { $asset.digest.Substring(7) } else { $null }
+            $sha = if ($asset.digest -like 'sha256:*') { $asset.digest.Substring(7) } elseif ($tag -eq 'v2.2.3') { $Pins.HousecarlV223Sha } else { $null }
             $zip = Get-File $asset.browser_download_url $sha "houseCARL $tag"
             $unpacked = Join-Path (Split-Path $zip) 'x'
             Expand-Zip $zip $unpacked
@@ -989,6 +1006,7 @@ else {
 
 if ($WantGhidra) {
     Step "3. Набор для реверса -> $ReDir"
+    Stop-GatewayForUpdate $gatewayExe
     foreach ($d in '', 'projects', 'bins\skyrim', 'gdt') { New-Item -ItemType Directory -Force (Join-Path $ReDir $d) | Out-Null }
 
     $jdkJava = Join-Path $ReDir "$($Pins.JdkDir)\bin\java.exe"
@@ -1073,6 +1091,7 @@ else {
 if (-not $Ida) { Step '3b. IDA Pro MCP (idalib-mcp) — пропущен (поставить: setup.cmd -Ida)' }
 else {
     Step '3b. IDA Pro MCP (idalib-mcp)'
+    Stop-GatewayForUpdate $gatewayExe
     $IdaDir = Find-IdaDir $IdaDir
     if (-not $IdaDir) {
         Fail 'IDA Pro 9+ с idalib не найдена. Укажи папку явно: setup.cmd -Ida -IdaDir "<папка IDA Pro 9+>"'
@@ -1116,7 +1135,8 @@ else {
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $idaMcpExe -PathType Leaf)) {
             Fail "не удалось установить ida-pro-mcp в $idaVenv"
         }
-        Set-Content -LiteralPath $idaVersionFile -Value $Pins.IdaMcpCommit -Encoding ASCII
+        $idaStamp = if ($localSrc) { 'local-checkout' } else { $Pins.IdaMcpCommit }
+        Set-Content -LiteralPath $idaVersionFile -Value $idaStamp -Encoding ASCII
         $idaSchemaCache = Join-Path $InstallDir 'gateway\schemas\ida.json'
         if (Test-Path -LiteralPath $idaSchemaCache -PathType Leaf) { Remove-Item -LiteralPath $idaSchemaCache -Force }
         Ok "ida-pro-mcp $($Pins.IdaMcpTag) -> $idaMcpExe"
@@ -1157,7 +1177,7 @@ else {
 
 Test-Conflicts
 
-if ($script:Temp -and (Test-Path -LiteralPath $script:Temp)) { Remove-Item -LiteralPath $script:Temp -Recurse -Force -ErrorAction SilentlyContinue }
+Cleanup-Temp
 
 # ================================================================ итог
 

@@ -22,14 +22,14 @@ are [papyrus-runtime.md](papyrus-runtime.md). **None of this applies to SE or AE
 - `ForceActorValue("SpeedMult", 0)` prevents movement but feels unresponsive (input still registers, the character just
   does not move).
 - VR-native options (VRIK Actions, an input-disabling SKSE plugin) work best and cost a dependency.
-- `EnablePlayerControls()` is still needed to restore menu/combat input; pair it with `SetRestrained(false)`.
+- `EnablePlayerControls()` is still needed to restore menu/combat input; pair it with `SetDontMove(false)` (the pair of `SetDontMove(true)` above).
 
 ## Immobilising while keeping the fight
 
 - `DisablePlayerControls(movement)` makes the player effectively un-attackable — NPCs stop aggroing.
 - To immobilise the player and **keep aggro**, use `Actor.SetDontMove(true)` **alone**: it freezes thumbstick
   locomotion without freezing the VRIK weapon-bone aim, so the player can still fight.
-- `SetRestrained` stops movement and not attacks.
+- On flat SE/AE, `SetRestrained` stops movement/camera without blocking attacks, but on VR it does not reliably stop thumbstick movement (use `SetDontMove(true)` above).
 - To freeze an NPC victim completely (no movement, no attacks) use `EnableAI(false)` — and restore AI before any kill,
   or the corpse despawns (see the `OnEffectFinish` guard in [papyrus-runtime.md](papyrus-runtime.md)).
 

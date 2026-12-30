@@ -3,7 +3,9 @@ name: skyrim-troubleshooting
 description: >-
   Work a Skyrim problem from evidence to a verdict: a crash, a freeze or hang, a Papyrus error storm, an SKSE DLL that
   will not load, save bloat or orphaned scripts, a mod that might be unsafe to update or remove on the current save,
-  which plugin wins a record, and which install a log actually came from. Load it when the game misbehaves and a log,
+  which plugin wins a record, stuck quests, load-order preflight (`plugin_check.py`), archive triage
+  (`archive_triage.py`), logging switch inventory (`logging_registry.py`), session postmortems (`postmortem.py`),
+  release verification with CodeHair 55 rules (`mod_verify.py`), and which install a log actually came from. Load it when the game misbehaves and a log,
   a dump, a save or a load order has to be read with this repo's tools (scripts\logs, scripts\save, scripts\esp,
   scripts\re, the houseCARL MCP server). Not for engine behaviour in the abstract (skyrim-engine-knowledge), not for
   function signatures (papyrus-reference), not for writing an SKSE plugin (skse-plugin-authoring).

@@ -27,7 +27,7 @@ fabricated token fails silently.
 ## This skill's lane
 
 KID's lane is **a keyword onto an item record**. A keyword onto an NPC is SPID: load
-`housecarl:spid-authoring` for that job instead. Sibling skills are written `housecarl:<name>`, the
+`skyrim-tools:spid-authoring` for that job instead. Sibling skills are written `skyrim-tools:<name>`, the
 Claude Code plugin form; a Codex install sees the same skill under its bare folder name
 (`spid-authoring`). MCP tool names are bare — `housecarl_records` — on every host.
 
@@ -65,7 +65,7 @@ Read what your task needs, not everything.
 4. **Add traits if the narrowing is a property of the item.** Only the 12 trait-bearing types accept
    them. `references/traits.md` names the record field behind each trait in its own column — that is
    the path step 6's census puts in `where=`. Where the column says the schema holds no single field
-   for a trait, resolve it against the record with `housecarl:mutagen-reference` before composing.
+   for a trait, resolve it against the record with `skyrim-tools:mutagen-reference` before composing.
    Mind the spelling split the column flags: the INI takes KID's token, a `where=` takes the
    schema's (`HandToHandMelee` against `HandToHand`).
 
@@ -120,9 +120,9 @@ Read what your task needs, not everything.
    filter catches only records that plugin defines, and a patch that overrides them changes nothing
    about the set. Count the records that plugin defines — on a patched order that is a different
    number from "records this plugin wins", and it is the first one the filter means.
-   **This grounds one type-plus-trait predicate, not the whole line:** nothing on the 2.0
-   surface replays KID's evaluation order or `chance` — that is issue **#614**, not in 2.0, so say
-   so rather than implying the whole line was proved.
+   **Note on KID evaluation order and `chance`:** use `housecarl_layer` (houseCARL 2.2+) to replay KID's
+   effective layer where supported, and state clearly if any `chance` / runtime rule still requires in-game
+   verification. The grammar corpus here is pinned to KID 3.5.0; verify newer KID 4.x tokens against live docs.
 
 7. **Place the file** at `Data\<name>_KID.ini`. The `_KID` substring is **mandatory** — a file
    without it is never read — and the file sits flat in `Data\`, not under

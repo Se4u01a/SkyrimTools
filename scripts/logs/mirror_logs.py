@@ -102,6 +102,8 @@ def mirror(source, destination):
     with open_source(source) as src:
         size = os.fstat(src.fileno()).st_size
         destination.parent.mkdir(parents=True, exist_ok=True)
+        if destination.is_symlink():
+            raise OSError("refusing symlink destination: %s" % destination)
         offset, status = 0, "NEW"
         if destination.exists():
             with destination.open("rb") as old:
@@ -131,7 +133,10 @@ def collect(sources=SOURCES):
     looked in."""
     seen, out, folders = set(), [], []
     for label, env, sub, patterns in sources:
-        folder = _paths.resolve_dir(env, sub)[0]
+        if label == "Crashlogs" and os.environ.get(env):
+            folder = Path(os.environ[env]) / "Crashlogs"
+        else:
+            folder = _paths.resolve_dir(env, sub)[0]
         folders.append((label, folder))
         if not folder.is_dir():
             continue

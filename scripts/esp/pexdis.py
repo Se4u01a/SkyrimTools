@@ -17,24 +17,38 @@ class R:
         self.b, self.p = b, 0
 
     def u(self, fmt):
+        sz = struct.calcsize(">" + fmt)
+        if self.p + sz > len(self.b):
+            raise ValueError("truncated .pex at offset %d" % self.p)
         v = struct.unpack_from(">" + fmt, self.b, self.p)
-        self.p += struct.calcsize(">" + fmt)
+        self.p += sz
         return v[0]
 
     def ws(self):
         n = self.u("H")
+        if self.p + n > len(self.b):
+            raise ValueError("truncated .pex string at offset %d" % self.p)
         s = self.b[self.p:self.p + n].decode("cp1251", "replace")
         self.p += n
         return s
 
 
 def main(path):
-    r = R(open(path, "rb").read())
-    assert r.u("I") == 0xFA57C0DE
+    with open(path, "rb") as f:
+        buf = f.read()
+    r = R(buf)
+    magic = r.u("I")
+    if magic != 0xFA57C0DE:
+        raise ValueError("not a .pex file (bad magic 0x%08X)" % magic)
     r.u("B"); r.u("B"); r.u("H"); r.u("Q")
     src = r.ws(); r.ws(); r.ws()
     st = [r.ws() for _ in range(r.u("H"))]
-    S = lambda i: st[i]
+
+    def S(i):
+        if i >= len(st):
+            raise ValueError("string table index %d out of range (%d)" % (i, len(st)))
+        return st[i]
+
     if r.u("B"):
         r.u("Q")
         for _ in range(r.u("H")):
@@ -51,7 +65,7 @@ def main(path):
         if t == 3: return str(r.u("i"))
         if t == 4: return repr(round(r.u("f"), 6))
         if t == 5: return str(bool(r.u("B")))
-        raise ValueError(t)
+        raise ValueError("unknown data tag %d" % t)
 
     def func(name):
         ret = S(r.u("H")); r.u("H"); r.u("I"); fl = r.u("B")
@@ -63,6 +77,8 @@ def main(path):
             print("    locals:", ", ".join("%s %s" % (t, n) for n, t in locs))
         for i in range(r.u("H")):
             op = r.u("B")
+            if op not in OPS:
+                raise ValueError("unknown opcode %d" % op)
             nm, n = OPS[op]
             args = [data() for _ in range(n)]
             if op in VARARG:
@@ -97,6 +113,12 @@ if __name__ == "__main__":
     if help_flag or len(sys.argv) < 2:
         print(__doc__.strip())
         sys.exit(0 if help_flag else 2)
+    rc = 0
     for p in sys.argv[1:]:
-        main(p)
-        print()
+        try:
+            main(p)
+            print()
+        except (OSError, ValueError, struct.error) as exc:
+            print("pexdis: %s: %s" % (p, exc), file=sys.stderr)
+            rc = 2
+    sys.exit(rc)

@@ -77,26 +77,34 @@ def report(papyrus_dir, skse_dir, top=5, known_path=None):
         dump = newest(primary + extra)
     crash = None
     if dump is not None:
-        when = datetime.fromtimestamp(dump.stat().st_mtime)
-        parsed = crash_triage.parse(dump)
-        crash = {
-            "file": str(dump),
-            "written": when.isoformat(" ", "seconds"),
-            "this_session": bool(opened and when >= opened),
-        }
-        if parsed is None:
-            crash["signature"] = "no exception line (not a crash dump this tool can read)"
-        else:
-            status, note = crash_triage.known(rulings, parsed)
-            crash.update(
-                signature="%s+%s" % (parsed["module"], parsed["offset"]),
-                type=parsed["type"],
-                game=parsed.get("game", ""),
-                known=status,
-                note=note,
-                complete=parsed["complete"],
-                top_frames=parsed["frames"][:5],
-            )
+        try:
+            when = datetime.fromtimestamp(dump.stat().st_mtime)
+            parsed = crash_triage.parse(dump)
+            crash = {
+                "file": str(dump),
+                "written": when.isoformat(" ", "seconds"),
+                "this_session": bool(opened and when >= opened),
+            }
+            if parsed is None:
+                crash["signature"] = "no exception line (not a crash dump this tool can read)"
+            else:
+                status, note = crash_triage.known(rulings, parsed)
+                crash.update(
+                    signature="%s+%s" % (parsed["module"], parsed["offset"]),
+                    type=parsed["type"],
+                    game=parsed.get("game", ""),
+                    known=status,
+                    note=note,
+                    complete=parsed["complete"],
+                    top_frames=parsed["frames"][:5],
+                )
+        except OSError as exc:
+            crash = {
+                "file": str(dump),
+                "written": None,
+                "this_session": False,
+                "signature": "unreadable crash dump (%s)" % exc,
+            }
     out["crash"] = crash
 
     entries, _unparsed, _lines = papyrus_triage.parse(log)

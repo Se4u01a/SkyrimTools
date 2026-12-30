@@ -217,9 +217,11 @@ def read_body(data, fields, header_end, problems):
         problems.append("body: %s" % exc)
         return None, shot_end
     start = c.pos
-    if uncompressed <= 0 or compressed <= 0 or start + compressed > len(data):
+    max_uncompressed = 512 * 1024 * 1024
+    if uncompressed <= 0 or uncompressed > max_uncompressed or compressed <= 0 or start + compressed > len(data):
         problems.append("body: the block at %d claims %d byte(s) holding %d uncompressed, the file holds %d "
-                        "byte(s) from there" % (start, compressed, uncompressed, len(data) - start))
+                        "byte(s) from there (limit %d)" % (start, compressed, uncompressed, len(data) - start,
+                                                           max_uncompressed))
         return None, start
     if start + compressed != len(data):
         problems.append("body: %d byte(s) trail the compressed block (block %d..%d, file %d)"
@@ -677,6 +679,8 @@ def cmd_search(argv):
             formid = int(value, 16)
         except ValueError:
             raise SaveError("--formid takes hexadecimal, for example 0001ABCD")
+        if not (0 <= formid <= 0xFFFFFFFF):
+            raise SaveError("--formid must be between 00000000 and FFFFFFFF, got %r" % value)
     else:
         if not value:
             raise SaveError("--hex needs a value")
@@ -760,19 +764,26 @@ def cmd_forms(argv):
         emit({"error": "the FormID array could not be read", "complete": False,
               "problems": result["problems"]})
         return 1
-    order = (plugins.get("regular", []) + plugins.get("light", [])) if plugins else []
+    regular = plugins.get("regular", []) if plugins else []
+    light = plugins.get("light", []) if plugins else []
     buckets = {}
     for fid in form_ids:
-        index = fid >> 24
-        name = order[index] if index < len(order) else "index %02X not in the plugin table" % index
+        high = fid >> 24
+        if high == 0xFE:
+            lidx = (fid >> 12) & 0xFFF
+            name = light[lidx] if lidx < len(light) else "light index FE:%03X not in the plugin table" % lidx
+        elif high == 0xFF:
+            name = "(runtime / save-created FF)"
+        else:
+            name = regular[high] if high < len(regular) else "index %02X not in the plugin table" % high
         buckets[name] = buckets.get(name, 0) + 1
     out = {"filePath": result["filePath"], "formIDArrayCount": count, "listed": len(form_ids),
            "distinctPlugins": len(buckets),
            "byPlugin": [{"plugin": name, "formIDs": n}
                         for name, n in sorted(buckets.items(), key=lambda kv: (-kv[1], kv[0]))],
            "problems": result["problems"],
-           "scopeNote": "the save's own FormID array, indexed by the high byte, which selects a plugin in the "
-                        "save's plugin table; counts, not resolved records"}
+           "scopeNote": "the save's own FormID array, indexed by regular slot (00-FD), ESL slot (FE:000-FFF), "
+                        "or save-created (FF); counts, not resolved records"}
     if by_plugin or limit:
         out["formIDs"] = ["%08X" % fid for fid in (form_ids[:limit] if limit else form_ids)]
     emit(out)

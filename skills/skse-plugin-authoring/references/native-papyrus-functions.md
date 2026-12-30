@@ -7,23 +7,23 @@ it the moment a `.psc` needs to do something vanilla Papyrus + SKSE can't alread
 
 ## Contents
 
-- [The boundary — what this file owns and what it doesn't](#the-boundary)
+- [The boundary — what this file owns and what it doesn't](#the-boundary--what-this-file-owns-and-what-it-doesnt)
 - [The registration idiom](#the-registration-idiom)
 - [The three signature shapes](#the-three-signature-shapes)
 - [The type-marshalling map](#the-type-marshalling-map)
-- [Arrays — and the skse64 name trap](#arrays-and-the-skse64-name-trap)
-- [None / nullptr semantics](#none-nullptr-semantics)
+- [Arrays — and the skse64 name trap](#arrays--and-the-skse64-name-trap)
+- [None / nullptr semantics](#none--nullptr-semantics)
 - [What won't marshal](#what-wont-marshal)
 - [Returning values](#returning-values)
-- [Latent (delayed-return) functions](#latent-functions)
-- [Calling into Papyrus (C++ → script)](#calling-into-papyrus)
-- [Thread-safety — the one flag](#thread-safety)
-- [Production layout that scales](#production-layout)
+- [Latent (delayed-return) functions](#latent-delayed-return-functions)
+- [Calling into Papyrus (C++ → script)](#calling-into-papyrus-c--script)
+- [Thread-safety — the one flag](#thread-safety--the-one-flag)
+- [Production layout that scales](#production-layout-that-scales)
 - [Not yet verified in-game](#not-yet-verified)
 
 ---
 
-## The boundary — what this file owns and what it doesn't {#the-boundary}
+## The boundary — what this file owns and what it doesn't
 
 A native function is **one thing declared in two places**: a C++ function you register, and a matching
 `.psc` declaration a script author compiles against. This file owns the **C++ side** and the *pairing
@@ -31,7 +31,7 @@ contract* between the two.
 
 **Both halves of a native you are inventing are written in this skill.** The declaration grammar — the
 `native`/`global` keywords, the parameter and return spelling, what a latent function looks like
-script-side — is in the skill body, beside the C++ registration; `housecarl:papyrus-reference` looks up
+script-side — is in the skill body, beside the C++ registration; `skyrim-tools:papyrus-reference` looks up
 functions that already exist and cannot answer for one that does not. What stays true either way is that
 nothing in the C++ headers defines or validates the `.psc` line: registration is keyed purely by two
 strings, `(className, fnName)`, at bind time, so never derive a `.psc` signature from a C++ header and
@@ -60,7 +60,7 @@ and `SKSE/Interfaces.h`.
 
 ---
 
-## The registration idiom {#the-registration-idiom}
+## The registration idiom
 
 The single most important fact: **registration is a callback you hand to SKSE once, from
 `SKSEPlugin_Load`, after `SKSE::Init`.** Inside that callback you call `vm->RegisterFunction(...)` once
@@ -121,7 +121,7 @@ on `false` (the colorglass idiom above). po3 discards it; prefer report-and-fail
 loud, not silent (houseCARL Q3).
 
 **`Register` is variadic** — `->Register(RegA, RegB, RegC)` registers each in order and short-circuits to
-`false` if any fails. Most plugins pass a single top-level dispatcher (see [production layout](#production-layout)).
+`false` if any fails. Most plugins pass a single top-level dispatcher (see [production layout](#production-layout-that-scales)).
 
 **Registering natives is opt-in.** A full production plugin with no scripting API never touches this
 interface — SPID and OAR contain zero `GetPapyrusInterface` calls. If your plugin exposes nothing to
@@ -129,7 +129,7 @@ Papyrus, skip this entire subsystem.
 
 ---
 
-## The three signature shapes {#the-three-signature-shapes}
+## The three signature shapes
 
 What the C++ signature declares is what registers. An illegal signature fails **at compile time**, never at
 runtime — so if it builds, the marshalling is legal. There are three shapes, distinguished by the **first
@@ -170,7 +170,7 @@ functions. (See `multi-runtime.md` for the general cross-runtime story.)
 
 ---
 
-## The type-marshalling map {#the-type-marshalling-map}
+## The type-marshalling map
 
 **The unifying rule: what the C++ signature declares is what registers.** Legality is decided by template
 traits when `RegisterFunction` instantiates the native — return, base, and each parameter each pass their
@@ -199,7 +199,7 @@ gets a truncated number back, suspect one of these. Everything else that's wrong
 
 ---
 
-## Arrays — and the skse64 name trap {#arrays-and-the-skse64-name-trap}
+## Arrays — and the skse64 name trap
 
 **Arrays are duck-typed, not hard-coded to `std::vector`.** Any container that is default-constructible,
 non-pointer, and exposes `value_type`/`size_type`/`iterator` + `begin`/`end`/`size`/`push_back` qualifies —
@@ -239,7 +239,7 @@ is coroutine/task-based, not skse64's `LatentNativeFunctionN` template).
 
 ---
 
-## None / nullptr semantics {#none-nullptr-semantics}
+## None / nullptr semantics
 
 Papyrus `None` and C++ `nullptr` are the same idea across the boundary. Always null-check object parameters.
 
@@ -255,7 +255,7 @@ Papyrus `None` and C++ `nullptr` are the same idea across the boundary. Always n
 
 ---
 
-## What won't marshal {#what-wont-marshal}
+## What won't marshal
 
 Every rejection below is confirmed from the headers; only the exact compiler *message* text is unverified.
 The point of listing them is so a build failure here reads as "expected — fix the signature," not a mystery.
@@ -269,7 +269,7 @@ The point of listing them is so a build failure here reads as "expected — fix 
 | `reference_array` with an alias/effect element type | element type unsupported → incomplete type |
 | a lambda callback — capturing, or captureless without a unary-`+` decay | the callback must be a plain function pointer; a bare lambda's closure type matches no specialization → compile error. A **captureless** lambda works only if you write `+[]{...}`; a **capturing** lambda can never be registered |
 | `std::int64_t`, `double`, small ints, enums | **not** a compile error — legal but silently narrowed (the one map region whose failure is a wrong runtime value) |
-| a form type with no Papyrus script class and no prior `RegisterObjectType` | **runtime**: logs a "failed to get vm type id" line and registers with a None-typed slot. Fix by calling `RegisterObjectType` first (see [production layout](#production-layout)) |
+| a form type with no Papyrus script class and no prior `RegisterObjectType` | **runtime**: logs a "failed to get vm type id" line and registers with a None-typed slot. Fix by calling `RegisterObjectType` first (see [production layout](#production-layout-that-scales)) |
 
 **Callbacks must be function pointers** (table above), and pass **null-terminated** name arguments (string
 literals or stable `constexpr` string_views) — the tasklets path forwards the name to a C-string API, so a
@@ -277,7 +277,7 @@ non-terminated view misbehaves when `callableFromTasklets=true`.
 
 ---
 
-## Returning values {#returning-values}
+## Returning values
 
 For a **non-latent** function the rule is simple: **what you declare is what registers — no cast is ever
 needed.** The registered return type is derived from your declared return, and the result is packed as that
@@ -295,7 +295,7 @@ The `As<TESForm>()` upcast rule is **latent-only** (next section) — for a non-
 
 ---
 
-## Latent (delayed-return) functions {#latent-functions}
+## Latent (delayed-return) functions
 
 A **latent** function returns to the game immediately, suspends the calling script stack, and resumes it
 later with a result — the mechanism behind Papyrus's `Utility.Wait` and anything else that "waits" without
@@ -334,7 +334,7 @@ manager is only a forward-declared stub in CommonLib — an NG plugin normally r
 
 ---
 
-## Calling into Papyrus (C++ → script) {#calling-into-papyrus}
+## Calling into Papyrus (C++ → script)
 
 The other direction — C++ invoking script code — has three channels. Pick by how tightly coupled the two
 sides are.
@@ -413,7 +413,7 @@ string, one float, and a sender form.
 
 ---
 
-## Thread-safety — the one flag {#thread-safety}
+## Thread-safety — the one flag
 
 Thread-safety pivots on a single registration argument: `callableFromTasklets` (the 4th arg to
 `RegisterFunction`, default `false`).
@@ -446,7 +446,7 @@ arguments. Store a FormID or handle and re-resolve in the later context (`thread
 
 ---
 
-## Production layout that scales {#production-layout}
+## Production layout that scales
 
 One or two functions fit in the minimal skeleton above. A real plugin with dozens of natives wants
 structure — this is the shape po3-papyrus-extender uses for ~588 registered functions, and even the tiny
@@ -474,7 +474,7 @@ The load-bearing conventions:
 - **One class-name constant, reused everywhere** so the script class name lives in exactly one place.
 - **Derive the Papyrus name from the C++ name.** po3's `BIND` macro stringizes the C++ function name
   (`#a_method`) as the registered name — so the two names can't drift. The corollary: rename either side
-  and the pair silently breaks (which is why the [boundary](#the-boundary) matters).
+  and the pair silently breaks (which is why the [boundary](#the-boundary--what-this-file-owns-and-what-it-doesnt) matters).
 
 **`RegisterObjectType` — for form types vanilla Papyrus lacks.** To bind functions to a type with no vanilla
 script class (FootstepSet, LightingTemplate, …), call
@@ -503,7 +503,7 @@ body; `housecarl_compile_script` compiles them.
 
 ---
 
-## Not yet verified {#not-yet-verified}
+## Not yet verified
 
 Everything above is drawn from reading the CommonLibSSE-NG headers and production exemplars. Several
 behaviors can only be settled by an actual build + in-game test, and are called out here so the skill never

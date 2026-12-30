@@ -15,6 +15,7 @@ import html
 import json
 import re
 import sys
+import urllib.error
 import urllib.request
 
 URL = "https://api.nexusmods.com/v2/graphql"
@@ -25,10 +26,17 @@ def gql(query):
     req = urllib.request.Request(
         URL, data=json.dumps({"query": query}).encode(),
         headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0 (SkyrimTools nexus_gql)"})
-    with urllib.request.urlopen(req, timeout=40) as r:
-        out = json.load(r)
+    try:
+        with urllib.request.urlopen(req, timeout=40) as r:
+            out = json.load(r)
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        sys.exit(f"Nexus API request failed: {exc}")
+    if not isinstance(out, dict):
+        sys.exit("Nexus API returned unexpected JSON payload")
     if out.get("errors"):
         sys.exit("GraphQL error: " + json.dumps(out["errors"], ensure_ascii=False)[:1500])
+    if "data" not in out or not isinstance(out["data"], dict):
+        sys.exit("Nexus API response missing 'data' object")
     return out["data"]
 
 
@@ -51,47 +59,59 @@ def game_id(domain):
 
 
 def cmd_search(a, field="nameStemmed"):
+    game_id(a.game)
+    if a.count < 1:
+        sys.exit("--count must be positive")
     sort = "" if a.sort == "relevance" else f", sort:[{{{a.sort}:{{direction:DESC}}}}]"
     flt = f'gameDomainName:[{{value:{q(a.game)}}}], {field}:[{{value:{q(a.text)}, op: MATCHES}}]'
     d = gql(f"{{ mods(filter:{{{flt}}}{sort}, count:{a.count}) {{ totalCount nodes "
-            f"{{ modId name author version downloads endorsements updatedAt summary }} }} }}")["mods"]
-    print(f"total {d['totalCount']}")
-    for m in d["nodes"]:
-        print(f"{m['modId']:>7}  {m['name']}  | {m['author']} | v{m['version']} | {m['downloads']} dl | "
-              f"{m['endorsements']} end | upd {m['updatedAt'][:10]}\n         {m['summary']}")
+            f"{{ modId name author version downloads endorsements updatedAt summary }} }} }}").get("mods") or {}
+    print(f"total {d.get('totalCount', 0)}")
+    for m in d.get("nodes") or []:
+        upd = (m.get("updatedAt") or "")[:10]
+        print(f"{m.get('modId', 0):>7}  {m.get('name', '')}  | {m.get('author', '')} | v{m.get('version', '')} | "
+              f"{m.get('downloads', 0)} dl | {m.get('endorsements', 0)} end | upd {upd}\n         {m.get('summary') or ''}")
 
 
 def cmd_mod(a):
     d = gql(f"{{ mod(gameId:{game_id(a.game)}, modId:{a.id}) {{ name author uploader {{ name }} version createdAt updatedAt "
             f"downloads endorsements adultContent tags {{ name }} summary modRequirements {{ nexusRequirements "
-            f"{{ nodes {{ modName notes }} }} }} }} }}")["mod"]
+            f"{{ nodes {{ modName notes }} }} }} }} }}").get("mod")
     if not d:
         sys.exit("mod not found")
-    tags = ", ".join(t["name"] for t in d.pop("tags"))
-    reqs = d.pop("modRequirements")["nexusRequirements"]["nodes"]
+    tags = ", ".join(t["name"] for t in (d.pop("tags", None) or []) if isinstance(t, dict) and t.get("name"))
+    mod_reqs = d.pop("modRequirements", None) or {}
+    reqs = ((mod_reqs.get("nexusRequirements") or {}).get("nodes")) or []
     for k, v in d.items():
         print(f"{k}: {v}")
     print("tags:", tags)
     print("requirements:")
     for r in reqs:
-        print("  -", r["modName"], f"({r['notes']})" if r["notes"] else "")
+        print("  -", r.get("modName", ""), f"({r['notes']})" if r.get("notes") else "")
 
 
 def cmd_desc(a):
-    d = gql(f"{{ mod(gameId:{game_id(a.game)}, modId:{a.id}) {{ name description }} }}")["mod"]
-    print("#", d["name"])
-    print(d["description"] if a.raw else strip_bbcode(d["description"]))
+    d = gql(f"{{ mod(gameId:{game_id(a.game)}, modId:{a.id}) {{ name description }} }}").get("mod")
+    if not d:
+        sys.exit("mod not found")
+    print("#", d.get("name", ""))
+    desc = d.get("description") or ""
+    print(desc if a.raw else strip_bbcode(desc))
 
 
 def cmd_files(a):
     for f in gql(f"{{ modFiles(gameId:{game_id(a.game)}, modId:{a.id}) {{ name version category date sizeInBytes fileId "
-                 f"description }} }}")["modFiles"]:
-        print(f"{f['fileId']}  {f['category']:<13} v{f['version']:<8} {int(f['sizeInBytes'])//1024:>7} KB  {f['name']}"
-              + (f"\n          {f['description']}" if f["description"] else ""))
+                 f"description }} }}").get("modFiles") or []:
+        size_kb = int(f.get("sizeInBytes") or 0) // 1024
+        print(f"{f.get('fileId', '')}  {str(f.get('category') or ''):<13} v{str(f.get('version') or ''):<8} {size_kb:>7} KB  {f.get('name', '')}"
+              + (f"\n          {f['description']}" if f.get("description") else ""))
 
 
 def main():
-    sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except (AttributeError, ValueError):
+        pass
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = p.add_subparsers(dest="cmd", required=True)
     for name in ("search", "grep"):

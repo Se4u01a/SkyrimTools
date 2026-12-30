@@ -41,7 +41,7 @@ import path, so a signature it rejects is wrong whatever a lookup said, and one 
 corpus lacks is a corpus hole worth reporting. That is what stands behind "never invent a
 signature" — the corpus gets you there in three greps instead of a build.
 
-Invoked directly with a name (`/housecarl:papyrus-reference Substring`), treat the argument as the
+Invoked directly with a name (`/skyrim-tools:papyrus-reference Substring`), treat the argument as the
 function to look up. On Codex the skill is the bare folder name, `papyrus-reference`, and the same
 text arrives as prose.
 

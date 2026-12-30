@@ -10,8 +10,16 @@ if "%~1"=="--check-install" if not "%~2"=="" set "SKYRIM_TOOLS_HOME=%~2"
 if "%~1"=="--check-install" if not "%~3"=="" set "DEVBENCH_BRIDGE_EXE=%~3"
 if not defined SKYRIM_TOOLS_HOME set "SKYRIM_TOOLS_HOME=%LOCALAPPDATA%\SkyrimTools"
 if not defined DEVBENCH_GAME set "DEVBENCH_GAME=se"
+set "DB_GAME_OK="
+if /i "%DEVBENCH_GAME%"=="se" set "DB_GAME_OK=se"
+if /i "%DEVBENCH_GAME%"=="vr" set "DB_GAME_OK=vr"
+if not defined DB_GAME_OK (
+    echo Invalid DEVBENCH_GAME value: must be "se" or "vr". 1>&2
+    exit /b 1
+)
+set "DEVBENCH_GAME=%DB_GAME_OK%"
 set "BRIDGE="
-if defined DEVBENCH_BRIDGE_EXE if exist "%DEVBENCH_BRIDGE_EXE%" set "BRIDGE=%DEVBENCH_BRIDGE_EXE%"
+if defined DEVBENCH_BRIDGE_EXE if exist "%DEVBENCH_BRIDGE_EXE%" if not exist "%DEVBENCH_BRIDGE_EXE%\*" set "BRIDGE=%DEVBENCH_BRIDGE_EXE%"
 for %%D in ("%SKYRIM_TOOLS_HOME%" "%LOCALAPPDATA%\SkyrimTools") do (
     if not defined BRIDGE if exist "%%~fD\devbench\devbench-bridge.exe" set "BRIDGE=%%~fD\devbench\devbench-bridge.exe"
 )
@@ -20,7 +28,7 @@ if "%~1"=="--check-install" (
     echo("%BRIDGE%"
     exit /b 0
 )
-"%BRIDGE%" --game %DEVBENCH_GAME% %*
+"%BRIDGE%" --game "%DEVBENCH_GAME%" %*
 exit /b %errorlevel%
 
 :missing

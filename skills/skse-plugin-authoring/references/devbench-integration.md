@@ -94,7 +94,7 @@ gate jumps past the end of the interface:
 - Check live registration via:
   - `python scripts\live\devbench.py inspect registrants`
   - `python scripts\live\devbench.py call devbench.selftest "{\"ping\":1}"`
-  - `python scripts\live\devbench.py call mymod.status "{}"`
+  - `python scripts\live\devbench.py call mymod.status "{}"   # allowed without --write when /api/tools declares readOnly=true`
 - DevBench appends `"blockedBy"` (and `"notices"`) to object replies while a modal/main menu is open; tests must
   tolerate those host-added fields.
 

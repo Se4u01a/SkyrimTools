@@ -100,7 +100,7 @@ Adapted from `ida-pro-mcp/skills/idapython/SKILL.md` (MIT). Use modern `ida_*` m
 
 ```python
 # Iterate calls inside a function
-import ida_ua, idautils, ida_name
+import ida_allins, ida_ua, idautils, ida_name
 for head in idautils.FuncItems(0x1405B2FF0):
     insn = ida_ua.insn_t()
     if ida_ua.decode_insn(insn, head) and insn.itype == ida_allins.NN_call:

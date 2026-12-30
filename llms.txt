@@ -1,6 +1,6 @@
 # SkyrimTools
 
-> Windows-only Skyrim SE (1.5.97) modding toolkit for coding agents: 15 Agent Skills, a shared MCP gateway (`skyrim-gateway`) over five MCP servers (live MO2 load order via houseCARL, headless Ghidra, optional headless IDA Pro `idalib-mcp`, optional SkyLink AI and DevBench bridges to the running game), vendored CodeHair 0.10.1 (55 rules), and Python scripts for plugins, load-order preflight, archive triage, logging switches, Papyrus, logs/postmortems, saves/co-saves, DevBench REST, Address Library, SE/AE offset lookup (`se2ae.py`) and crash analysis.
+> Windows-only Skyrim SE/AE (1.5.97-first) modding infrastructure for coding agents: 15 Agent Skills, a shared MCP orchestrator (`skyrim-gateway`: Discovery, dynamic tool loading, permissions, Plan/Apply, audit log, unified knowledge search) over five MCP servers (live MO2 load order via houseCARL, headless Ghidra, optional headless IDA Pro `idalib-mcp`, optional SkyLink AI and DevBench bridges to the running game), vendored CodeHair 0.10.1 (55 rules), and Python scripts for plugins, load-order preflight, archive triage, logging switches, Papyrus, logs/postmortems, saves/co-saves, DevBench REST, Address Library, SE/AE offset lookup (`se2ae.py`), knowledge search (`knowledge_search.py`) and crash analysis.
 
 Start here: AGENTS.md is the complete agent guide. INSTALL.md (Russian) is the human install guide; FEATURES.md (Russian)
 lists what the toolkit does.
@@ -9,7 +9,7 @@ lists what the toolkit does.
 
 - [AGENTS.md](AGENTS.md): repository map, environment variables, MCP servers, script reference, non-negotiable rules.
 - [skills/README.md](skills/README.md): index of all 15 skills — what each answers, whether it needs the MCP server.
-- [docs/mcp-clients.md](docs/mcp-clients.md): MCP server config for Claude Code, Codex, VS Code, Cursor, Windsurf, Cline, Gemini CLI, opencode.
+- [docs/mcp-clients.md](docs/mcp-clients.md): MCP server config for Claude Code, Codex, VS Code, Cursor, Windsurf, Cline, Gemini CLI, opencode, DeepSeek Harness (`dsh`).
 - [README.md](README.md): overview, contents table, install/update summary.
 - [CONTRIBUTING.md](CONTRIBUTING.md): house rules for changing the repo (EOLs, no absolute paths, adding skills/scripts).
 - [setup.ps1](setup.ps1): installer/upgrader — environment variables, houseCARL release (SHA-256 checked), optional Ghidra, IDA Pro MCP (`-Ida`), SkyLink (`-SkyLink`), and DevBench (`-DevBench`).
@@ -24,12 +24,12 @@ lists what the toolkit does.
 - [skills/open-animation-replacer/SKILL.md](skills/open-animation-replacer/SKILL.md): OAR 3.x config.json conditions and priorities.
 - [skills/papyrus-reference/SKILL.md](skills/papyrus-reference/SKILL.md): offline Papyrus/SKSE signature corpus.
 - [skills/mutagen-reference/SKILL.md](skills/mutagen-reference/SKILL.md): offline record schema (fields, types, enums).
-- [skills/skse-plugin-authoring/SKILL.md](skills/skse-plugin-authoring/SKILL.md): native SKSE DLLs with CommonLibSSE-NG.
-- [skills/skyrim-reverse-engineering/SKILL.md](skills/skyrim-reverse-engineering/SKILL.md): crash logs, offsets, `se2ae.py` SE↔AE lookup, thread snapshots, Ghidra, IDA Pro `idalib-mcp`, and `ida-db-inventory.md`.
+- [skills/skse-plugin-authoring/SKILL.md](skills/skse-plugin-authoring/SKILL.md): native SKSE DLLs with CommonLibSSE-NG (SE/AE/VR, hooks, sinks, load failures, DevBench C-ABI).
+- [skills/skyrim-reverse-engineering/SKILL.md](skills/skyrim-reverse-engineering/SKILL.md): crash logs, offsets, `se2ae.py` SE↔AE lookup, thread snapshots, Ghidra, IDA Pro `idalib-mcp`, `ida-db-inventory.md`, live DevBench memory reads.
 - [skills/nexus-api-search/SKILL.md](skills/nexus-api-search/SKILL.md): Nexus Mods through the anonymous GraphQL API.
 - [skills/papyrus-compiler/SKILL.md](skills/papyrus-compiler/SKILL.md): compile Papyrus .psc to .pex with the MO2 load order's imports.
-- [skills/skyrim-engine-knowledge/SKILL.md](skills/skyrim-engine-knowledge/SKILL.md): how the engine behaves — Papyrus runtime, records, saves, NIF/audio, VR.
-- [skills/skyrim-troubleshooting/SKILL.md](skills/skyrim-troubleshooting/SKILL.md): crash, freeze, Papyrus error, SKSE DLL, save and load-order triage.
+- [skills/skyrim-engine-knowledge/SKILL.md](skills/skyrim-engine-knowledge/SKILL.md): how the engine behaves — Papyrus runtime, records, saves, NIF/audio, MO2/FOMOD/USVFS, vanilla mechanics, SE→AE & VR porting.
+- [skills/skyrim-troubleshooting/SKILL.md](skills/skyrim-troubleshooting/SKILL.md): crash, freeze, Papyrus error, SKSE DLL, save/co-save, stuck quest, load-order preflight, archive triage, CodeHair release review.
 - [skills/skyrim-live-game/SKILL.md](skills/skyrim-live-game/SKILL.md): the running game through SkyLink AI (MCP `skylink`) or DevBench.
 
 ## Optional

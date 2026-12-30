@@ -16,7 +16,7 @@
     See docs/mcp-clients.md for the per-client prose and pitfalls.
 
 .PARAMETER Client
-    claude, codex, vscode, cursor, windsurf, cline, gemini, opencode, or json (client-neutral mcpServers block).
+    claude, codex, vscode, cursor, windsurf, cline, gemini, opencode, dsh, or json (client-neutral mcpServers block).
 
 .PARAMETER Gateway
     Emit a single skyrim-gateway server (scripts\run_gateway.cmd) instead of the five direct backend servers.
@@ -200,41 +200,19 @@ if ($Gateway) {
 
 switch ($Client) {
     'codex' {
+        function Format-TomlPath([string]$P) {
+            if ($P.Contains("'")) { return '"' + $P.Replace('\', '\\').Replace('"', '\"') + '"' }
+            return "'" + $P + "'"
+        }
         Write-Host ''
         if ($Gateway) {
-            Write-Host @"
-[mcp_servers.skyrim-gateway]
-command = "cmd.exe"
-args = ["/c", '$gatewayPath']
-startup_timeout_sec = 120
-"@
+            Write-Host ("[mcp_servers.skyrim-gateway]`ncommand = `"cmd.exe`"`nargs = [`"/c`", $(Format-TomlPath $gatewayPath)]`nstartup_timeout_sec = 120")
         } else {
-            Write-Host @"
-[mcp_servers.housecarl]
-command = "cmd.exe"
-args = ["/c", '$housecarl']
-startup_timeout_sec = 120
-
-[mcp_servers.pyghidra-mcp]
-command = "cmd.exe"
-args = ["/c", '$ghidra']
-startup_timeout_sec = 300
-
-[mcp_servers.ida]
-command = "cmd.exe"
-args = ["/c", '$ida']
-startup_timeout_sec = 90
-
-[mcp_servers.skylink]
-command = "cmd.exe"
-args = ["/c", '$skylink']
-startup_timeout_sec = 60
-
-[mcp_servers.devbench]
-command = "cmd.exe"
-args = ["/c", '$devbench']
-startup_timeout_sec = 30
-"@
+            Write-Host ("[mcp_servers.housecarl]`ncommand = `"cmd.exe`"`nargs = [`"/c`", $(Format-TomlPath $housecarl)]`nstartup_timeout_sec = 120`n`n" +
+                        "[mcp_servers.pyghidra-mcp]`ncommand = `"cmd.exe`"`nargs = [`"/c`", $(Format-TomlPath $ghidra)]`nstartup_timeout_sec = 300`n`n" +
+                        "[mcp_servers.ida]`ncommand = `"cmd.exe`"`nargs = [`"/c`", $(Format-TomlPath $ida)]`nstartup_timeout_sec = 90`n`n" +
+                        "[mcp_servers.skylink]`ncommand = `"cmd.exe`"`nargs = [`"/c`", $(Format-TomlPath $skylink)]`nstartup_timeout_sec = 60`n`n" +
+                        "[mcp_servers.devbench]`ncommand = `"cmd.exe`"`nargs = [`"/c`", $(Format-TomlPath $devbench)]`nstartup_timeout_sec = 30")
         }
     }
     'opencode' {
@@ -308,6 +286,14 @@ $re = [Environment]::GetEnvironmentVariable('SKYRIM_RE_DIR', 'User')
 if (-not $re) { $re = Join-Path $home_ 're' }
 
 Write-Section 'Readiness'
+if ($Gateway) {
+    $gwPath = & (Join-Path $Repo 'scripts\run_gateway.cmd') --check-install $home_
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "  gateway       ready: $gwPath" -ForegroundColor Green
+    } else {
+        Write-Host '  gateway       not installed (falls back to houseCARL or builds with Go) - run setup.cmd' -ForegroundColor Yellow
+    }
+}
 if (Test-Path -LiteralPath $hcExe) {
     Write-Host "  housecarl     ready: $hcExe" -ForegroundColor Green
 } else {

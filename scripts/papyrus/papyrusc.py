@@ -29,7 +29,9 @@ installed mod (one with meta.ini) is refused unless --into-existing-mod: never w
 Success is a .pex WRITTEN by this run with the Papyrus magic, not the exit code. Exit 0 = every input compiled,
 1 = some failed, 2 = usage error, 3 = no compiler. Nothing is tested in game by this.
 """
+import hashlib
 import os
+from pathlib import Path
 import re
 import shutil
 import struct
@@ -37,6 +39,11 @@ import subprocess
 import sys
 import tempfile
 import time
+
+_ESP_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "esp"))
+if _ESP_DIR not in sys.path:
+    sys.path.insert(0, _ESP_DIR)
+import _mo2  # noqa: E402
 
 PEX_MAGIC = 0xFA57C0DE
 LAYOUTS = (("Source", "Scripts"), ("Scripts", "Source"))
@@ -101,60 +108,18 @@ def pick_compiler(want, exe_override=None, kind_override=None):
 
 
 # ------------------------------------------------------------------------------------------------ MO2
-def ini_value(text, key):
-    m = re.search(r"^\s*%s\s*=\s*(.*)$" % re.escape(key), text, re.M | re.I)
-    if not m:
-        return ""
-    v = m.group(1).strip()
-    v = re.sub(r"^@ByteArray\((.*)\)$", r"\1", v)
-    return v.replace("\\\\", "\\").strip('"')
-
-
-def mo2_dir():
-    d = os.environ.get("SKYRIM_MO2_DIR", "")
-    return d if d and os.path.isfile(os.path.join(d, "ModOrganizer.ini")) else ""
-
-
-def mo2_settings(mo2):
-    text = open(os.path.join(mo2, "ModOrganizer.ini"), encoding="utf-8", errors="replace").read()
-    base = ini_value(text, "base_directory") or mo2
-
-    def path_of(key, default):
-        v = ini_value(text, key)
-        v = v.replace("%BASE_DIR%", base) if v else os.path.join(base, default)
-        return os.path.normpath(os.path.join(mo2, v))
-
-    return {"text": text, "mods": path_of("mod_directory", "mods"), "overwrite": path_of("overwrite_directory", "overwrite"),
-            "profiles": path_of("profiles_directory", "profiles"), "profile": ini_value(text, "selected_profile"),
-            "gamePath": ini_value(text, "gamePath")}
-
-
-def game_dir(mo2):
-    g = os.environ.get("SKYRIM_GAME_DIR", "")
-    if g and os.path.isdir(g):
-        return g
-    if mo2:
-        gp = mo2_settings(mo2)["gamePath"]
-        if gp:
-            g = os.path.normpath(os.path.join(mo2, gp))
-            if os.path.isdir(g):
-                return g
-    return ""
+ini_value = _mo2.ini_value
+mo2_dir = _mo2.mo2_dir
+mo2_settings = _mo2.mo2_settings
+game_dir = _mo2.game_dir
 
 
 def enabled_mods(mo2, profile=None):
     """Enabled mod folders, highest priority first (modlist.txt is written top = highest)."""
-    s = mo2_settings(mo2)
-    profile = profile or s["profile"]
-    modlist = os.path.join(s["profiles"], profile, "modlist.txt")
-    if not os.path.isfile(modlist):
-        die(2, "no modlist.txt for profile %r: %s" % (profile, modlist))
-    mods = []
-    for line in open(modlist, encoding="utf-8", errors="replace"):
-        line = line.rstrip("\r\n")
-        if line.startswith("+") and not line.endswith("_separator"):
-            mods.append(os.path.join(s["mods"], line[1:]))
-    return s, profile, mods
+    try:
+        return _mo2.enabled_mods(mo2, profile)
+    except FileNotFoundError as exc:
+        die(2, str(exc))
 
 
 def source_dirs(root):
@@ -443,7 +408,7 @@ def vanilla_headers(rebuild=False, quiet=False):
         for old in os.listdir(parent):
             if os.path.isfile(os.path.join(parent, old, ".complete")) or old == os.path.basename(dest):
                 shutil.rmtree(os.path.join(parent, old), ignore_errors=True)
-    os.makedirs(dest)
+    os.makedirs(dest, exist_ok=True)
     sigs = corpus_signatures()
     pex, skipped, bad = {}, 0, 0
     for b in bsas:
@@ -459,7 +424,16 @@ def vanilla_headers(rebuild=False, quiet=False):
             bad += 1
             continue
         for obj in objs:
-            with open(os.path.join(dest, obj[0] + ".psc"), "w", encoding="utf-8", newline="\n") as f:
+            script_name = obj[0]
+            if (not script_name or "/" in script_name or "\\" in script_name
+                    or ":" in script_name or ".." in script_name or "\x00" in script_name):
+                bad += 1
+                continue
+            target = Path(dest, script_name + ".psc").resolve()
+            if not target.is_relative_to(Path(dest).resolve()):
+                bad += 1
+                continue
+            with open(target, "w", encoding="utf-8", newline="\n") as f:
                 f.write(header_text(obj, sigs, origin + " scripts\\" + n + ".pex"))
             written += 1
     with open(os.path.join(dest, ".complete"), "w") as f:
@@ -482,24 +456,38 @@ def collect_inputs(paths):
             die(2, "not a .psc file or a folder of them: %s" % p)
     if not files:
         die(2, "no .psc files in %s" % ", ".join(paths))
-    return [os.path.abspath(f) for f in files]
+    seen = {}
+    out = []
+    for f in files:
+        absf = os.path.abspath(f)
+        key = os.path.basename(absf).lower()
+        if key in seen:
+            die(2, "duplicate script basename %r: %s and %s" % (os.path.basename(absf), seen[key], absf))
+        seen[key] = absf
+        out.append(absf)
+    return out
 
 
 def guard_output(out, allow_existing_mod):
-    out = os.path.abspath(out)
+    out_path = Path(out).resolve()
+    out_str = str(out_path)
     mo2 = mo2_dir()
     if mo2:
-        mods = os.path.normcase(mo2_settings(mo2)["mods"]) + os.sep
-        if os.path.normcase(out).startswith(mods):
-            mod = os.path.join(mo2_settings(mo2)["mods"], out[len(mods):].split(os.sep)[0])  # normcase keeps lengths
-            if os.path.isfile(os.path.join(mod, "meta.ini")) and not allow_existing_mod:
-                die(2, "refusing to write into the installed mod %r (it has meta.ini): put the .pex into a NEW mod "
-                       "folder, e.g. %s, or pass --into-existing-mod if this mod is yours"
-                    % (os.path.basename(mod), os.path.join(os.path.dirname(mod), "My Patch", "Scripts")))
+        mods_root = Path(mo2_settings(mo2)["mods"]).resolve()
+        if out_path.is_relative_to(mods_root) and out_path != mods_root:
+            rel_parts = out_path.relative_to(mods_root).parts
+            if rel_parts:
+                mod = mods_root / rel_parts[0]
+                if (mod / "meta.ini").is_file() and not allow_existing_mod:
+                    die(2, "refusing to write into the installed mod %r (it has meta.ini): put the .pex into a NEW mod "
+                           "folder, e.g. %s, or pass --into-existing-mod if this mod is yours"
+                        % (mod.name, mods_root / "My Patch" / "Scripts"))
     game = game_dir(mo2)
-    if game and os.path.normcase(out).startswith(os.path.normcase(os.path.join(game, "Data")) + os.sep) and not allow_existing_mod:
-        die(2, "refusing to write into the game's Data folder: use a new MO2 mod folder (or --into-existing-mod)")
-    return out
+    if game:
+        data_root = (Path(game) / "Data").resolve()
+        if (out_path == data_root or out_path.is_relative_to(data_root)) and not allow_existing_mod:
+            die(2, "refusing to write into the game's Data folder: use a new MO2 mod folder (or --into-existing-mod)")
+    return out_str
 
 
 def find_flags(compiler_exe, roots):
@@ -562,10 +550,8 @@ def compile_cmd(args):
             staged_inputs = os.path.join(tmp, "inputs")  # one folder: hundreds of paths overflow the command line
             os.makedirs(staged_inputs)
             for f in inputs:
-                try:
-                    os.link(f, os.path.join(staged_inputs, os.path.basename(f)))
-                except OSError:
-                    shutil.copyfile(f, os.path.join(staged_inputs, os.path.basename(f)))
+                # Copy instead of hard-linking so an input file can never be mutated via a staged alias.
+                shutil.copyfile(f, os.path.join(staged_inputs, os.path.basename(f)))
             cmd = [exe, "compile", "-nocache", "-h", headers, "-i", staged_inputs, "-o", out if not args.check else tmp]
             if args.check:
                 cmd.append("-check")

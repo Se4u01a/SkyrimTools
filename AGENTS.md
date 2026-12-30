@@ -12,7 +12,7 @@ them. Human-facing docs: [README.md](README.md) (English), [INSTALL.md](INSTALL.
 (Russian).
 
 All of it is Windows-only (MO2, .NET launchers, `ctypes` into dbghelp/psapi) and 1.5.97-first: on AE 1.6.x everything
-except the reverse-engineering scripts still works.
+except the SE-only reverse-engineering scripts still works (`scripts\re\se2ae.py` covers SE 1.5.97 <-> AE 1.6.318/1.6.1170).
 
 ## 0. Fast path
 
@@ -41,7 +41,7 @@ except the reverse-engineering scripts still works.
 | `.claude-plugin/` | Claude Code plugin + local marketplace manifests |
 | `gateway/` | `skyrim-gateway`, a shared MCP daemon for houseCARL, pyghidra-mcp, IDA Pro MCP, SkyLink and DevBench. Setup installs the Windows x64 release binary. See `gateway/README.md`. |
 | `vendor/codehair/` | vendored CodeHair 0.10.1 (MIT, CageTV, stdlib Python 3.10+) + `vendor/codehair.lock.json` (LF-normalized SHA-256), driven by `scripts/esp/mod_verify.py` |
-| `scripts/agents/` | `doctor.ps1`, `connect.ps1`, `selftest.py` — install check, MCP/skill wiring for any agent, self-test |
+| `scripts/agents/` | `doctor.ps1`, `connect.ps1`, `selftest.py`, `knowledge_search.py` — install check, MCP/skill wiring, self-test, unified offline knowledge search |
 | `scripts/run_skylink.cmd` | launcher for the optional `skylink` MCP server (SkyLink AI, the running game) |
 | `scripts/run_devbench.cmd` | launcher for the optional `devbench` MCP bridge (`devbench-bridge.exe`, the running game) |
 | `.github/workflows/selftest.yml` | CI: the static self-test on `windows-latest` for every push and pull request |
@@ -51,7 +51,7 @@ except the reverse-engineering scripts still works.
 | `scripts/save/` | `ess_scan.py` (read a `.ess`: header, plugins, strings, FormIDs), `cosave_info.py` (SKSE co-save v1 plugin-block & chunk inventory with diagnostics) |
 | `scripts/misc/` | `merge_ini.py`, `archive_triage.py` (preview mod archives + DLL exports), `logging_registry.py` (logging/debug switch inventory), `font_has.py`, `nexus_gql.py` |
 | `scripts/papyrus/` | `papyrusc.py` — compile `.psc` with the MO2 load order's imports (open-source compiler or the CK's) |
-| `scripts/re/` | Address Library, thread snapshots, `.pdb` symbols, disassembly, vtables, Ghidra launchers |
+| `scripts/re/` | Address Library, `se2ae.py` (SE<->AE), thread snapshots, `.pdb` symbols, disassembly, vtables, Ghidra and IDA Pro launchers |
 | `data/se_id_names.tsv` | REL::ID → name table used by the RE scripts and skills |
 | `setup.cmd` / `setup.ps1` | installer and upgrader (environment, gateway, houseCARL, optional RE workspace) |
 | `requirements-re.txt` | pinned Python packages of the RE venv |
@@ -83,6 +83,10 @@ Never edit an existing mod, `plugins.txt` or `ModOrganizer.ini` unless the user 
 | `DEVBENCH_GAME` | DevBench runtime target for `run_devbench.cmd` (`se` or `vr`, optional) | `se` |
 | `SKYRIM_GATEWAY_EXE` | Gateway executable override (optional) | `%SKYRIM_TOOLS_HOME%\gateway\skyrim-gateway.exe` |
 
+Additional script overrides (not written by `setup.ps1`): `CHAMPOLLION_EXE` (`mod_verify.py`), `DEVBENCH_URL` /
+`DEVBENCH_PORT` (`devbench.py`), `SEVENZIP` (`archive_triage.py`), `SKSE_LOG_DIR` / `SKSE_CRASH_DIR` /
+`PAPYRUS_LOG_DIR` (`scripts/logs/_paths.py`), `IDAUSR` (`run_ida_mcp.cmd`), `SKYRIM_GATEWAY_LAZY_TOOLS=1`.
+
 Syntax by shell: cmd `%VAR%`, PowerShell `$env:VAR`, Git Bash `$VAR`. **An unset variable means that part is not
 installed** — say so and ask for the path; do not guess a `D:\...` path from an example in the docs.
 
@@ -110,21 +114,21 @@ instance houseCARL resolved. The examples target houseCARL 2.2.3. `tools/list` p
 `pyghidra-mcp` starts a JVM: allow 20–60 s for the first connection, and the first analysis of `SkyrimSE.exe` takes
 tens of minutes (it is cached in the Ghidra project afterwards).
 
-**If `skylink` is not available or the game is not running**, say so and stop: there is no substitute for a live read,
-and never take over the user's desktop (screenshots, keystrokes, window focus) or launch the game yourself.
+**If neither `skylink` nor `devbench` is available or the game is not running**, say so and stop: there is no substitute
+for a live read, and never take over the user's desktop (screenshots, keystrokes, window focus) or launch the game yourself.
 
 **If `housecarl` is not available**, do not improvise record writes. Use the substitutes and say what cannot be done
 exactly — the table is in [skills/skyrim-local-toolbox/SKILL.md](skills/skyrim-local-toolbox/SKILL.md): `espscan.py`
 for record reads, `pexdis.py` for `.pex`, plain file search under `mods\` for asset winners, and no writes at all.
-**If `pyghidra-mcp` is not available**, `scripts/re/*.py` still cover offsets, stacks and disassembly from the exe on
-disk; see [skills/skyrim-reverse-engineering/SKILL.md](skills/skyrim-reverse-engineering/SKILL.md).
+**If neither `pyghidra-mcp` nor `ida` is available**, `scripts/re/*.py` still cover offsets, stacks and disassembly
+from the exe on disk; see [skills/skyrim-reverse-engineering/SKILL.md](skills/skyrim-reverse-engineering/SKILL.md).
 
 ## 4. Skills (the knowledge in this repo)
 
 `skills/<name>/SKILL.md` is an Agent Skill: YAML frontmatter with `name`, `description` and usually `compatibility`,
 then the full instructions, then pointers into `references/`. To use one, read the whole `SKILL.md` and open the
 reference it names — the frontmatter is for routing, not the content. In Claude Code a plugin skill is called
-`housecarl:<name>`; on every other host it is the bare folder name (`papyrus-reference`). The skills already say this.
+`skyrim-tools:<name>`; on every other host it is the bare folder name (`papyrus-reference`). The skills already say this.
 
 | Skill | Load it for |
 |---|---|
@@ -136,16 +140,18 @@ reference it names — the frontmatter is for routing, not the content. In Claud
 | `open-animation-replacer` | OAR 3.x `config.json` conditions, priorities, DAR `_conditions.txt` conversion |
 | `papyrus-reference` | offline Papyrus/SKSE/plugin-API signature corpus (`references/index.jsonl` → shard + line) |
 | `mutagen-reference` | offline record schema: fields, types, cardinality, writability, enum values |
-| `skse-plugin-authoring` | native SKSE DLLs (C++, CommonLibSSE-NG): skeleton, hooks, event sinks, SE/AE/VR, load failures |
-| `skyrim-reverse-engineering` | crash/offset/hang analysis: REL::IDs, SE↔AE lookup (`se2ae.py`), thread snapshots, `.pdb`, Ghidra, IDA Pro (`idalib-mcp`, `ida-db-inventory.md`) |
-| `skyrim-engine-knowledge` | how the engine actually behaves: Papyrus runtime, records and plugins, save safety, NIF/audio, VR differences, porting to VR |
-| `skyrim-troubleshooting` | crash, freeze, Papyrus error storm, an SKSE DLL that did not load, a save problem, whether a mod change is safe — evidence to a verdict with `scripts/logs`, `scripts/save`, `scripts/esp` |
+| `skse-plugin-authoring` | native SKSE DLLs (C++, CommonLibSSE-NG): skeleton, hooks, event sinks, SE/AE/VR, load failures, DevBench C-ABI |
+| `skyrim-reverse-engineering` | crash/offset/hang analysis: REL::IDs, SE↔AE lookup (`se2ae.py`), thread snapshots, `.pdb`, Ghidra, IDA Pro (`idalib-mcp`, `ida-db-inventory.md`), live DevBench memory reads |
+| `skyrim-engine-knowledge` | how the engine actually behaves: Papyrus runtime, records and plugins, save safety, NIF/audio, MO2/FOMOD/USVFS, vanilla mechanics, SE→AE & VR porting |
+| `skyrim-troubleshooting` | crash, freeze, Papyrus errors, SKSE DLLs, saves/co-saves, stuck quests, load-order preflight, archive triage, release review (CodeHair 55 rules) |
 | `skyrim-live-game` | the RUNNING game through SkyLink AI (`skylink`) or DevBench: read freely, change only on the user's explicit request |
 | `nexus-api-search` | Nexus Mods lookups through the anonymous GraphQL API (no key, no browser) |
 | `papyrus-compiler` | compiling `.psc` -> `.pex` here: compiler choice, MO2 import order, generated vanilla headers, errors |
 
-The three `index.jsonl` corpora (`papyrus-reference`, `mutagen-reference`, `spid-authoring`) are lookups, not reading:
-grep for the exact quoted token, e.g. `"name":"GetActorValue"`, and it returns the shard file and the 1-indexed line.
+Four skills ship `index.jsonl` lookup corpora (`papyrus-reference`: `name`/`file`/`line_start`/`line_end`;
+`mutagen-reference`: `name`/`sig`/`file`/`line`; `spid-authoring` and `kid-authoring`: `topic`/`file`/`aliases`).
+Prefer `scripts\agents\knowledge_search.py` (or the `gateway_knowledge` MCP tool) for cross-skill lookup, or grep for
+the exact quoted token (e.g. `"name":"GetActorValue"`).
 Two skills (`papyrus-reference`, `mutagen-reference`) answer offline; only the parts that read a live load order need
 houseCARL.
 
@@ -166,6 +172,7 @@ running `pyghidra-mcp` on streamable HTTP.
 | Script | Use |
 |---|---|
 | `scripts\agents\selftest.py [--live] [--ghidra] [--net] [-k TEXT] [-v]` | self-test: static checks + synthetic fixtures (CI); `--live` adds real data and the MCP launchers on this machine |
+| `scripts\agents\knowledge_search.py search\|symbol\|skills ...` | unified offline search across all 15 skills, 4 `index.jsonl` corpora, reference headings, and `data/se_id_names.tsv` |
 | `scripts\esp\espscan.py PLUGIN.esp text\|ref\|dump ...` | records containing a string / FormID; subrecords of one record — record reads without houseCARL |
 | `scripts\esp\pexdis.py FILE.pex` | disassemble a Papyrus `.pex` |
 | `scripts\misc\merge_ini.py DIST DEPLOYED` | add new keys of a shipped INI to the deployed one, keeping every tuned value and line |

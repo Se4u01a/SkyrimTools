@@ -1,88 +1,81 @@
 # skyrim-gateway
 
-The SkyrimTools MCP facade, **phase 0** of [docs/design/gateway.md](../docs/design/gateway.md): one MCP server that
-fronts houseCARL, pyghidra-mcp, IDA Pro MCP (`idalib-mcp`), SkyLink AI and DevBench. The Claude Code plugin starts
-the gateway from `.mcp.json`. Other MCP clients can use the backend `.cmd` launchers directly.
+The SkyrimTools MCP orchestrator: one per-user Go daemon fronting **houseCARL**, **pyghidra-mcp**, **IDA Pro MCP (`idalib-mcp`)**, **SkyLink AI**, and **DevBench**, plus built-in discovery, dynamic tool loading, permission enforcement, Plan/Apply gating, audit logging, and unified offline knowledge search.
 
-## What phase 0 does
+Design specification and roadmap: [docs/design/gateway.md](../docs/design/gateway.md).
 
-- **One entry for the client.** `skyrim-gateway.exe` (no arguments) is a stdio MCP server; it relays bytes to a per-user
-  daemon over the named pipe `\\.\pipe\skyrim-gateway-<user>` (DACL: this user only), starting the daemon when none runs.
-- **One shared process per backend.** Agent sessions share one houseCARL, one Ghidra JVM, one IDA Pro supervisor, one
-  SkyLink pipe client and one DevBench bridge. A Ghidra project opens in one process at a time.
-- **Tool names and prefixes.** houseCARL, Ghidra and SkyLink keep their own tool names (`housecarl_records`,
-  `decompile_function`, SkyLink's); DevBench tools use prefix `devbench_` and IDA Pro tools use prefix `ida_`.
-  `gateway_status` and `gateway_restart` are built in; every description starts with `[backend]`. A name two backends
-  share is exposed as `<backend>_<name>` for the second one. Arguments and results pass through unchanged; progress
-  notifications and downstream `notifications/tools/list_changed` events are forwarded live.
-- **Lazy start.** Tool schemas are cached in `%SKYRIM_TOOLS_HOME%\gateway\schemas\`. With a cache, `tools/list` starts
-  nothing and a backend starts on its first call; without one (first run), the daemon lists every backend once, waiting
-  up to 20 s for the quick ones (houseCARL, SkyLink, DevBench) and letting slower ones finish in the background. After
-  every start the tool list is re-read and reconciled, so a backend update does not leave a stale cache.
-- **Idle stop.** A backend stops after 30 min without calls (Ghidra and IDA: 60); the daemon exits after 30 min with no
-  session and no running backend (`--idle-exit`).
-- **Structured errors** in the tool result (`isError: true`, JSON body with `code`, `message`, `remedy`, `detail`):
-  `NOT_INSTALLED`, `BACKEND_LOCKED` (Ghidra project held by another process), `BACKEND_FAILED`,
-  `BACKEND_START_TIMEOUT`, `GAME_NOT_RUNNING`, `CANCELLED`, `UNKNOWN_TOOL`. Three failed starts in a row put a backend
-  in a 60 s cooldown; `gateway_restart` clears it.
-- **Current variables.** Backends get the user's variables from `HKCU\Environment` laid over the daemon's environment
-  (PATH excepted), so a client started before `setup.cmd` changed them still runs the right paths.
+## Capabilities
 
-Not in phase 0: the curated core API, `gateway_discover` / `enable` / `call`, permission classes and plan/apply,
-`setup`/`doctor`/`connect` in the exe. See the design document.
+- **One shared daemon per user.** All agent sessions share one houseCARL, one Ghidra JVM, one IDA Pro supervisor, one SkyLink pipe client, and one DevBench bridge over `\\.\pipe\skyrim-gateway-<user>` (DACL: current user only) on Windows, or a `0700`/`0600` Unix domain socket on non-Windows hosts (tests/dev).
+- **Process-tree lifecycle & recovery.** Backends run in Windows Job Objects (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) on Windows or process groups on Unix, so stopping a backend terminates grandchildren too. Per-call timeouts (`call_timeout_s`), single-slot serialization (`max_concurrent: 1` for `ghidra`, `ida`, `skylink`), wedged-backend auto-stop on timeout, and sliding-window crash-loop protection (3 crashes in 60 s -> exponential cooldown 60–300 s, cleared by `gateway_restart`) keep sessions healthy.
+- **Tool names & lazy schema cache.** houseCARL, Ghidra, and SkyLink keep their original tool names; DevBench uses `devbench_` and IDA uses `ida_`. Collisions are assigned deterministically in spec order (`<backend>_<name>`, `_2`, ...). Schemas are cached in `%SKYRIM_TOOLS_HOME%\gateway\schemas\<backend>.json` with `schema_version` + `command_hash` invalidation.
+- **Built-in orchestrator tools (`gateway_*`):**
 
-## Install and run
+| Tool | Permission | Purpose |
+|---|---|---|
+| `gateway_status` | `diagnostic` | Backends, states, failures/cooldowns, active policy mode, enabled groups, and install remedies. Starts nothing. |
+| `gateway_restart` | `safe_write` | Stop/reset one backend or all backends (or `daemon: true` to stop the daemon cleanly). |
+| `gateway_discover` | `diagnostic` | Search all known tools (built-in + cached/loaded) with permission, side effects, constraints, and parameter summary. Never starts stopped backends. |
+| `gateway_call` | target policy | Unified invocation by facade name (or `backend` + raw name). Works even when the group is hidden by `--lazy-tools`. Rejects recursion. |
+| `gateway_plan` | `diagnostic` | Validate permissions/path safety and freeze a single-use approval token (`plan_id`, 10 min TTL) for a mutating call. |
+| `gateway_apply` | target policy | Execute a frozen `plan_id` with `confirm: true`. Rejects reuse (`PLAN_ALREADY_USED`), expiry (`PLAN_EXPIRED`), and `confirm: false`. |
+| `gateway_audit` | `diagnostic` | Inspect recent redacted entries from `audit.jsonl` (filters: `tool`, `backend`, `outcome`, `limit`). |
+| `gateway_enable` / `gateway_disable` | `diagnostic` | Enable/disable groups (`records`, `re`, `live`, backend names, `all`) per session (emits `notifications/tools/list_changed`). |
+| `gateway_knowledge` | `read` | Fast in-memory search across all 15 skills, 4 `index.jsonl` corpora, reference headings, and `data/se_id_names.tsv`. |
 
-`setup.cmd` downloads the Windows x64 release binary into `%SKYRIM_TOOLS_HOME%\gateway\skyrim-gateway.exe`,
-checks its SHA-256 against the GitHub release metadata, and verifies the version printed by the exe. GitHub Releases
-also publishes a `.sha256` file beside `skyrim-gateway-v<version>-windows-amd64.exe` for manual downloads.
+- **Permission levels & modes (`internal/policy`).**
+  - Levels: `read`, `diagnostic`, `safe_write`, `dangerous`, `confirm`, `denied` (unknown tools default conservatively to `dangerous`).
+  - Modes (`--policy-mode` or `policy.json`):
+    - `guarded` *(default)*: `read`/`diagnostic`/`safe_write` allowed (with path guards); `dangerous`/`confirm` require `gateway_plan` -> `gateway_apply`; `denied` returns `POLICY_DENIED`.
+    - `strict`: `safe_write` also requires Plan/Apply.
+    - `readonly`: only `read` and `diagnostic` allowed.
+    - `permissive` *(opt-in)*: skips Plan/Apply gate; path guards and audit logging stay active.
+  - Path guards always block `..` traversal, `ModOrganizer.ini`, `plugins.txt`, `modlist.txt`, `loadorder.txt`, `<SKYRIM_GAME_DIR>\Data`, and existing MO2 mods containing `meta.ini` (unless `allow_in_place: true`).
+  - Audit log (`%SKYRIM_TOOLS_HOME%\gateway\audit.jsonl`, rotated at 10 MiB): redacts secret keys (`password`, `token`, `secret`, `api_key`, ...) and truncates string values > 512 chars.
+
+- **Structured error codes (`isError: true`, JSON body):**
+  `NOT_INSTALLED`, `BACKEND_LOCKED`, `BACKEND_FAILED`, `BACKEND_START_TIMEOUT`, `TIMEOUT`, `GAME_NOT_RUNNING`, `CANCELLED`, `UNKNOWN_TOOL`, `CONFIRMATION_REQUIRED`, `POLICY_DENIED`, `INVALID_ARGS`, `INVALID_PLAN`, `PLAN_NOT_FOUND`, `PLAN_EXPIRED`, `PLAN_ALREADY_USED`, `PLAN_MISMATCH`.
+
+## CLI & Flags
 
 ```powershell
-.\scripts\run_gateway.cmd version
-.\scripts\run_gateway.cmd status
-.\scripts\run_gateway.cmd stop
+skyrim-gateway.exe [flags]                 # stdio MCP shim (default)
+skyrim-gateway.exe daemon [flags]          # run daemon in foreground
+skyrim-gateway.exe status [--pipe NAME]    # print gateway_status (exit 1 if not running)
+skyrim-gateway.exe stop [--pipe NAME]      # stop daemon and wait until pipe closes
+skyrim-gateway.exe version
 ```
 
-## Build from source
+Flags:
+- `--pipe NAME` — custom pipe/socket name (validated against `[A-Za-z0-9][A-Za-z0-9_.-]{0,127}`).
+- `--config FILE` — JSON array of `backend.Spec` overrides (validated; rejects traversal names and duplicates).
+- `--policy FILE` — JSON policy config (defaults to `%SKYRIM_TOOLS_HOME%\gateway\policy.json` if present).
+- `--policy-mode MODE` — `guarded|strict|readonly|permissive`.
+- `--lazy-tools` *(opt-in, or `SKYRIM_GATEWAY_LAZY_TOOLS=1`)* — new sessions start with only `gateway_*` tools until `gateway_enable` is called.
+- `--idle-exit DURATION` — daemon exits after idle time with no sessions and no running backends (default `30m`).
 
-```powershell
+Log: `%SKYRIM_TOOLS_HOME%\gateway\gateway.log` (rotated at 5 MiB).
+
+## Build and Test
+
+```bash
 cd gateway
-go build -o bin\skyrim-gateway.exe .\cmd\skyrim-gateway
-go test ./...
+gofmt -l .
+go vet ./...
+go test -race -count=1 ./...
+GOOS=windows GOARCH=amd64 go vet ./...
+GOOS=windows GOARCH=amd64 go build -trimpath -o bin/skyrim-gateway.exe ./cmd/skyrim-gateway
 ```
-
-`bin\` is gitignored; the repo ships no binaries. The exe finds the repo through `SKYRIM_TOOLS_REPO` or by walking up
-from its own folder to `.claude-plugin\plugin.json`.
-
-```powershell
-bin\skyrim-gateway.exe status     # gateway_status of the running daemon (exit 1 when none runs)
-bin\skyrim-gateway.exe stop       # stop the daemon and its backends
-bin\skyrim-gateway.exe daemon     # run the daemon in the foreground (log also on stderr)
-```
-
-Log: `%SKYRIM_TOOLS_HOME%\gateway\gateway.log`. Flags: `--pipe NAME`, `--config FILE` (JSON array of backend specs,
-see `internal/backend.Spec`), `--idle-exit DURATION`.
-
-### In Claude Code
-
-The plugin's `.mcp.json` starts `scripts\run_gateway.cmd`. The launcher prefers `SKYRIM_GATEWAY_EXE`, then the
-installed release, then a repo build. Source checkouts can build on first launch if Go is available. After updating, run
-`/plugin marketplace update skyrim-tools` and start a new session: an old session's own `pyghidra-mcp` keeps the
-Ghidra project locked until it ends (`gateway_status` shows `locked`).
-
-Rebuilding while a daemon runs fails (Windows locks a running exe): `bin\skyrim-gateway.exe stop` first.
 
 ## Layout
 
-| Path | What |
+| Path | Responsibility |
 |---|---|
-| `cmd/skyrim-gateway` | CLI: shim (default), `daemon`, `status`, `stop`, `version`; detached daemon spawn |
-| `internal/daemon` | the shared MCP server: sessions, routes, prefixes, schema cache, progress forwarding, idle exit |
-| `internal/backend` | one child MCP server: start/stop, idle timer, crash restart, failure cooldown, error mapping |
-| `internal/config` | repo/home resolution, the built-in backend table (wraps `scripts\*.cmd`) |
-| `internal/pipe` | per-user named pipe (go-winio) |
-| `internal/winenv` | user variables from the registry |
-
-Tests (`internal/daemon/daemon_test.go`) run the test binary itself as a fake MCP backend over a real named pipe:
-shared process across sessions, cache-driven lazy start, not installed, lock, crash and restart, progress forwarding,
-game not running, single daemon per pipe, concurrent refresh, name collisions, and dynamic `tools/list_changed`.
+| `cmd/skyrim-gateway/` | CLI (`shim`, `daemon`, `status`, `stop`, `version`), rotating log, cross-platform detached spawn |
+| `internal/backend/` | Child process lifecycle, Job Object / process-group transport, concurrency semaphore, call timeouts, crash-loop cooldown |
+| `internal/config/` | Repo/home resolution, validated `Spec` loading, default 5-backend table |
+| `internal/daemon/` | Shared MCP server, routing, schema cache, `gateway_*` tools, dynamic per-session tool filtering, progress forwarding |
+| `internal/knowledge/` | Lazy in-memory search across all 15 skills, 4 `index.jsonl` corpora, and `data/se_id_names.tsv` |
+| `internal/pipe/` | Validated per-user Windows named pipe (`go-winio`) and Unix socket implementation |
+| `internal/policy/` | Permission classification (all 5 backends + arg-aware DevBench), path guards, Plan/Apply store, redacted `audit.jsonl` |
+| `internal/winenv/` | Windows `HKCU\Environment` overlay (no-op passthrough on non-Windows) |

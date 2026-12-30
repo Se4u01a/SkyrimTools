@@ -52,7 +52,7 @@ keyword**.
 ## 2. File discovery & parsing
 
 - KID scans Skyrim's `Data\` folder for **every `.ini` whose name contains the substring `_KID`**
-  (e.g. `MyMod_KID.ini`, `AllGearKID.ini`). **[source]** (`get_configs(R"(Data\)", "_KID")`)
+  (e.g. `MyMod_KID.ini`, `AllGear_KID.ini`). **[source]** (`get_configs(R"(Data\)", "_KID")`)
 - Files are loaded in **alphabetical order, A → Z**, each read **top to bottom**. **[source]**
 - Files live **flat in `Data\`** — *not* under `SKSE\Plugins\` (SkyPatcher puts theirs in
   `SKSE\Plugins\SkyPatcher\<type folder>\`).

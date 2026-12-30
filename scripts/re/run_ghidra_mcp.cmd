@@ -7,6 +7,7 @@ rem Default %SKYRIM_TOOLS_HOME%\re or the repo root's re\ folder.
 setlocal
 if not defined SKYRIM_TOOLS_HOME set "SKYRIM_TOOLS_HOME=%LOCALAPPDATA%\SkyrimTools"
 if not defined SKYRIM_RE_DIR set "SKYRIM_RE_DIR=%SKYRIM_TOOLS_HOME%\re"
+for %%I in ("%SKYRIM_RE_DIR%") do set "SKYRIM_RE_DIR=%%~fI"
 set "RE=%SKYRIM_RE_DIR%\"
 rem Fallback: a workspace in the repo root's re\ (gitignored). The path must be absolute and free of "..": Ghidra
 rem rejects a project path with a "." element.

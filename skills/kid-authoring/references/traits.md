@@ -21,10 +21,10 @@ Soul Gem · Spell / Enchantment / Scroll (shared) · Furniture · Worked example
 
 **The record field column.** Each table below names the record field the trait reads, so a census can
 be written without a second lookup — that is the field path to hand `housecarl_records`'s `where=`.
-The field names are the schema's, read off `housecarl:mutagen-reference`; KID's own source is not
+The field names are the schema's, read off `skyrim-tools:mutagen-reference`; KID's own source is not
 bundled here, so the column says *which field holds that property*, not that KID's C++ reads it by
 that name. Where the schema holds no single field for a trait the column says so rather than guessing
-a path — resolve those against the record with `housecarl:mutagen-reference` before you census them.
+a path — resolve those against the record with `skyrim-tools:mutagen-reference` before you census them.
 The spellings differ in places: KID writes `HandToHandMelee` where the schema writes `HandToHand`, so
 a `where=` clause uses the schema's spelling and the INI line uses KID's.
 

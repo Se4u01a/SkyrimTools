@@ -38,7 +38,7 @@ SCRIPTS = {
     "scripts/re/addrlib.py": 2, "scripts/re/se2ae.py": 2, "scripts/re/build_id_names.py": None, "scripts/re/calls_in.py": 2,
     "scripts/re/decomp.py": 2, "scripts/re/disasm_at.py": 2, "scripts/re/find_vcall.py": 2, "scripts/re/mcp_call.py": 2,
     "scripts/re/pdbsym.py": 2, "scripts/re/swf_as2.py": 2, "scripts/re/thread_stacks.py": None,
-    "scripts/re/vtable_slot.py": 2, "scripts/agents/selftest.py": None, "scripts/papyrus/papyrusc.py": 2,
+    "scripts/re/vtable_slot.py": 2, "scripts/agents/selftest.py": None, "scripts/agents/knowledge_search.py": 2, "scripts/papyrus/papyrusc.py": 2,
     "scripts/esp/espdiff.py": 2, "scripts/save/ess_scan.py": 2, "scripts/save/cosave_info.py": 2,
     # these find the logs of this machine when called bare, so a bare run is machine-dependent
     "scripts/logs/crash_triage.py": None, "scripts/logs/papyrus_triage.py": None,
@@ -254,16 +254,43 @@ def t_indexes():
     expect(not bad, "%d bad of %d: %s" % (len(bad), n, "; ".join(bad[:5])))
 
 
-@check("markdown: relative links resolve")
+@check("markdown: relative links and intra-file #anchors resolve")
 def t_links():
+    def md_slug(heading):
+        h = re.sub(r"\s*\{#[^}]+\}\s*$", "", heading.strip())
+        h = re.sub(r"`([^`]+)`", r"\1", h)
+        h = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", h)
+        h = h.lower()
+        h = re.sub(r"[^a-z0-9\s_-]", "", h)
+        return h.strip().replace(" ", "-")
+
     bad = []
-    files = glob.glob(os.path.join(REPO, "*.md")) + glob.glob(os.path.join(REPO, "docs", "*.md"))
+    files = glob.glob(os.path.join(REPO, "*.md")) + glob.glob(os.path.join(REPO, "docs", "**", "*.md"), recursive=True)
     files += glob.glob(os.path.join(REPO, "skills", "*", "*.md")) + glob.glob(os.path.join(REPO, "skills", "*.md"))
+    files += glob.glob(os.path.join(REPO, "skills", "*", "references", "*.md"))
     files += glob.glob(os.path.join(REPO, ".github", "*.md"))
+    files += [os.path.join(REPO, "gateway", "README.md")]
     for f in files:
-        text = re.sub(r"```.*?```", "", open(f, encoding="utf-8").read(), flags=re.S)
+        if not os.path.isfile(f):
+            continue
+        raw = open(f, encoding="utf-8").read()
+        text = re.sub(r"```.*?```", "", raw, flags=re.S)
+        slugs = set()
+        seen = {}
+        for line in text.splitlines():
+            hm = re.match(r"^#{1,6}\s+(.+)$", line)
+            if hm:
+                s = md_slug(hm.group(1))
+                cnt = seen.get(s, 0)
+                seen[s] = cnt + 1
+                slugs.add(s if cnt == 0 else "%s-%d" % (s, cnt))
         for target in re.findall(r"\]\(([^)\s]+)\)", text):
-            if re.match(r"[a-z]+:", target) or target.startswith("#"):
+            if re.match(r"[a-z]+:", target):
+                continue
+            if target.startswith("#"):
+                anchor = target[1:]
+                if "skse-plugin-authoring" in rel(f) and anchor and anchor not in slugs:
+                    bad.append("%s -> %s (broken anchor)" % (rel(f), target))
                 continue
             path = target.split("#")[0]
             if path and not os.path.exists(os.path.normpath(os.path.join(os.path.dirname(f), path))):
@@ -547,6 +574,8 @@ def t_build_ids(tmp):
 
 @check("thread_stacks: snapshots a child process, clean error for a missing one")
 def t_threads():
+    if os.name != "nt":
+        raise Skip("Windows only (uses kernel32/psapi/ntdll)")
     child = subprocess.Popen([PY, "-c", "import time; time.sleep(60)"])
     try:
         time.sleep(1.0)
@@ -920,8 +949,10 @@ def user_env():
                     name, val, _ = winreg.EnumValue(k, i)
                 except OSError:
                     break
-                if name.upper().startswith(("SKYRIM_", "HOUSECARL_")) and not any(k.upper() == name.upper() for k in env):
-                    env[name] = os.path.expandvars(val)
+                if name.upper().startswith(("SKYRIM_", "HOUSECARL_", "SKYLINK_", "DEVBENCH_", "IDA_MCP_", "PAPYRUS_")):
+                    # Explicit process overrides (e.g. CI HOUSECARL_EXE) take precedence only when set in CI.
+                    if not (os.environ.get("GITHUB_ACTIONS") and any(k.upper() == name.upper() for k in env)):
+                        env[name] = os.path.expandvars(val)
                 i += 1
     except ImportError:
         pass
@@ -1250,11 +1281,157 @@ def t_net_nexus():
     expect(rc == 0 and "SkyUI" in out, (out + err)[:300])
 
 
+@check("live MCP: DevBench launcher answers initialize + tools/list (game not needed)")
+def t_live_devbench():
+    launcher = os.path.join(REPO, "scripts", "run_devbench.cmd")
+    env = user_env()
+    rc, _, _ = run(["cmd.exe", "/c", launcher, "--check-install"], env=env)
+    if rc != 0:
+        raise Skip("not installed (optional: setup.cmd -DevBench)")
+    tools = [t["name"] for t in mcp_probe(launcher, 60, env=env)]
+    expect("ping" in tools or "inspect" in tools, "tools: %s" % sorted(tools)[:40])
+
+
+@check("p0 regressions: papyrusc, merge_ini, archive_triage, plugin_check, ess_scan, mirror_logs, devbench, pexdis")
+def t_p0_security(tmp):
+    import zipfile
+
+    # 1. papyrusc: duplicate basename rejected without overwriting source; exact Data dir refused
+    src_a = os.path.join(tmp, "a")
+    src_b = os.path.join(tmp, "b")
+    os.makedirs(src_a)
+    os.makedirs(src_b)
+    fa = os.path.join(src_a, "Same.psc")
+    fb = os.path.join(src_b, "Same.psc")
+    open(fa, "w", encoding="utf-8").write("ScriptName Same ; A\n")
+    open(fb, "w", encoding="utf-8").write("ScriptName Same ; B\n")
+    stub = os.path.join(tmp, "stub.py")
+    open(stub, "w", encoding="utf-8").write(FAKE_COMPILER)
+    out_p = os.path.join(tmp, "out_p")
+    rc, _, err = py("scripts/papyrus/papyrusc.py", "compile", fa, fb, "-o", out_p, "--compiler-exe", stub, "--no-mo2")
+    expect(rc == 2 and "duplicate script basename" in err and "A" in open(fa, encoding="utf-8").read(), err)
+    game = os.path.join(tmp, "Game")
+    data = os.path.join(game, "Data")
+    os.makedirs(data)
+    env_g = dict(os.environ, SKYRIM_GAME_DIR=game)
+    env_g.pop("SKYRIM_MO2_DIR", None)
+    rc, _, err = py("scripts/papyrus/papyrusc.py", "compile", fa, "-o", data, "--compiler-exe", stub, env=env_g)
+    expect(rc == 2 and "refusing" in err, err)
+
+    # 2. merge_ini: BOM dist.ini preserves first section, # comment respected, ModOrganizer.ini refused
+    dist = os.path.join(tmp, "dist.ini")
+    dep = os.path.join(tmp, "dep.ini")
+    open(dist, "wb").write("\ufeff[General]\nfVal=1.0\nbNew=1\n# fCommented=9\n".encode("utf-8"))
+    open(dep, "wb").write(b"[General]\nfVal=2.0\n# fCommented=0\n")
+    rc, out, err = py("scripts/misc/merge_ini.py", dist, dep)
+    merged = open(dep, encoding="utf-8").read()
+    expect(rc == 0 and "bNew=1" in merged and "fVal=2.0" in merged and "fCommented=9" not in merged, merged + err)
+    mo2_ini = os.path.join(tmp, "ModOrganizer.ini")
+    open(mo2_ini, "w", encoding="utf-8").write("[General]\n")
+    rc, _, err = py("scripts/misc/merge_ini.py", dist, mo2_ini)
+    expect(rc == 2 and "ModOrganizer.ini" in err, err)
+
+    # 3. archive_triage: path traversal entry is flagged and never stats outside Data
+    arc = os.path.join(tmp, "evil.zip")
+    with zipfile.ZipFile(arc, "w") as zf:
+        zf.writestr("Data/../../outside.esp", b"TES4")
+        zf.writestr("Data/Good.esp", tes4_file(1.70))
+    rc, out, err = py("scripts/misc/archive_triage.py", arc, "--data", data, env=env_g)
+    expect(rc == 0 and "TRAVERSAL" in out and "accounting OK" in out, out + err)
+
+    # 4. plugin_check: missing DLC reported as master-missing; drive-letter plugin rejected
+    open(os.path.join(data, "Skyrim.esm"), "wb").write(tes4_file(1.70, flags=1))
+    open(os.path.join(data, "Update.esm"), "wb").write(tes4_file(1.70, flags=1))
+    open(os.path.join(data, "NeedsDG.esp"), "wb").write(tes4_file(1.70, masters=["Dawnguard.esm"]))
+    ptxt = os.path.join(tmp, "plugins.txt")
+    open(ptxt, "w", encoding="utf-8").write("*NeedsDG.esp\n")
+    rc, out, err = py("scripts/esp/plugin_check.py", "--no-mo2", "--data", data, "--plugins-txt", ptxt, "--json")
+    findings = json.loads(out)["findings"] if out.strip().startswith("{") else []
+    expect(rc == 1 and any(f["kind"] == "master-missing" and f.get("master") == "Dawnguard.esm" for f in findings),
+           out + err)
+    open(ptxt, "w", encoding="utf-8").write("*C:evil.esp\n")
+    rc, _, err = py("scripts/esp/plugin_check.py", "--no-mo2", "--data", data, "--plugins-txt", ptxt)
+    expect(rc == 2 and "invalid plugin name" in err, err)
+
+    # 5. ess_scan: ESL 0xFE and runtime 0xFF FormID attribution
+    ws = lambda s: struct.pack("<H", len(s.encode())) + s.encode()  # noqa: E731
+    plugins = (struct.pack("<B", 1) + ws("Skyrim.esm")
+               + struct.pack("<H", 1) + ws("Light.esl"))
+    header = (struct.pack("<II", 12, 7) + ws("Hero") + struct.pack("<I", 42) + ws("Whiterun") + ws("017.08.22")
+              + ws("NordRace") + struct.pack("<HffQII", 0, 0.0, 100.0, 0, 1, 1) + struct.pack("<H", 2))
+    base = 13 + 4 + len(header) + 4
+    table_at = 1 + 4 + len(plugins)
+    ids_at = table_at + 25 * 4
+    ids_blob = struct.pack("<IIII", 3, 0x00001234, 0xFE000801, 0xFF000123)
+    end = ids_at + len(ids_blob)
+    table = struct.pack("<25I", *([base + ids_at, base + end] + [base + ids_at] * 4 + [0] * 19))
+    payload = struct.pack("<BI", 78, len(plugins)) + plugins + table + ids_blob
+    block = lz4_literal(payload)
+    esl_ess = os.path.join(tmp, "esl.ess")
+    open(esl_ess, "wb").write(b"TESV_SAVEGAME" + struct.pack("<I", len(header)) + header + b"\x00\x00\x00\xff"
+                              + struct.pack("<II", len(payload), len(block)) + block)
+    rc, out, err = py("scripts/save/ess_scan.py", "forms", esl_ess)
+    fjson = json.loads(out) if rc == 0 else {}
+    by_p = {r["plugin"]: r["formIDs"] for r in fjson.get("byPlugin", [])}
+    expect(rc == 0 and by_p.get("Skyrim.esm") == 1 and by_p.get("Light.esl") == 1
+           and by_p.get("(runtime / save-created FF)") == 1, out + err)
+
+    # 6. mirror_logs: SKSE_CRASH_DIR mirrors Crashlogs subdir instead of duplicating parent
+    skse_dir = os.path.join(tmp, "my_skse")
+    cl_dir = os.path.join(skse_dir, "Crashlogs")
+    os.makedirs(cl_dir)
+    open(os.path.join(skse_dir, "top.log"), "w", encoding="utf-8").write("top\n")
+    open(os.path.join(cl_dir, "2026-01-01.log"), "w", encoding="utf-8").write("dump\n")
+    mdest = os.path.join(tmp, "mdest")
+    menv = dict(os.environ, SKSE_LOG_DIR=skse_dir, SKSE_CRASH_DIR=skse_dir, PAPYRUS_LOG_DIR=os.path.join(tmp, "no_pap"))
+    rc, out, err = py("scripts/logs/mirror_logs.py", "--dest", mdest, env=menv)
+    expect(rc == 0 and os.path.isfile(os.path.join(mdest, "Crashlogs", "2026-01-01.log"))
+           and not os.path.exists(os.path.join(mdest, "Crashlogs", "top.log")), out + err)
+
+    # 7. devbench: rejects non-loopback host, port 0, and non-positive timeout
+    rc, _, err = py("scripts/live/devbench.py", "--url", "http://example.com:8920", "health")
+    expect(rc == 2 and "non-loopback" in err, err)
+    rc, _, err = py("scripts/live/devbench.py", "--url", "http://127.0.0.1:0", "health")
+    expect(rc == 2 and "port out of range" in err, err)
+    rc, _, err = py("scripts/live/devbench.py", "--timeout", "0", "health")
+    expect(rc == 2 and "positive" in err, err)
+
+    # 8. pexdis: disassembles synthetic .pex and exits 2 on bad magic
+    pex = os.path.join(tmp, "Test.pex")
+    open(pex, "wb").write(pex_bytes("TestScript", "Quest", [("Ping", "None", [], False, False)]))
+    rc, out, err = py("scripts/esp/pexdis.py", pex)
+    expect(rc == 0 and "SCRIPTNAME TestScript extends Quest" in out and "FUNCTION None Ping()" in out, out + err)
+    bad_pex = os.path.join(tmp, "Bad.pex")
+    open(bad_pex, "wb").write(b"NOPE")
+    rc, _, err = py("scripts/esp/pexdis.py", bad_pex)
+    expect(rc == 2 and "bad magic" in err, err)
+
+
+@check("knowledge_search: unified search across skills, index.jsonl corpora, and se_id_names.tsv")
+def t_knowledge_search():
+    rc, out, err = py("scripts/agents/knowledge_search.py", "skills", "--json")
+    expect(rc == 0 and len(json.loads(out)) >= 15, out + err)
+    rc, out, err = py("scripts/agents/knowledge_search.py", "search", "GetActorValue", "--domain", "papyrus", "--json")
+    data = json.loads(out) if rc == 0 else {}
+    expect(rc == 0 and data.get("total", 0) > 0 and data["hits"][0]["skill"] == "papyrus-reference", out + err)
+    rc, out, err = py("scripts/agents/knowledge_search.py", "symbol", "10878", "--domain", "re", "--json")
+    data = json.loads(out) if rc == 0 else {}
+    expect(rc == 0 and data.get("total", 0) > 0
+           and data["hits"][0]["file"] == "data/se_id_names.tsv"
+           and "RecordFlags::GetSingleton" in data["hits"][0]["name"], out + err)
+    rc, out, err = py("scripts/agents/knowledge_search.py", "search", "35565", "--domain", "re", "--json")
+    data = json.loads(out) if rc == 0 else {}
+    expect(rc == 0 and data.get("total", 0) > 0, out + err)
+    rc, out, err = py("scripts/agents/knowledge_search.py", "search", "ARMO", "--domain", "mutagen", "--json")
+    data = json.loads(out) if rc == 0 else {}
+    expect(rc == 0 and data.get("total", 0) > 0 and data["hits"][0]["skill"] == "mutagen-reference", out + err)
+
+
 STATIC = [t_compile, t_inventory, t_help, t_ps, t_eol, t_json, t_skills, t_indexes, t_links, t_abs_paths, t_documented,
           t_id_table, t_espscan, t_espdiff, t_saves, t_logs, t_merge_ini, t_font, t_swf, t_build_ids, t_threads, t_papyrusc, t_pdbsym_static,
-          t_plugin_check, t_archive_triage, t_logging_registry, t_mod_verify, t_devbench, t_se2ae]
+          t_plugin_check, t_archive_triage, t_logging_registry, t_mod_verify, t_devbench, t_se2ae, t_p0_security, t_knowledge_search]
 LIVE = [t_live_esp, t_live_pex, t_live_swf, t_live_addrlib, t_live_venv, t_live_pdbsym, t_live_housecarl, t_live_ghidra,
-        t_live_ida, t_live_gateway, t_live_skylink, t_live_papyrus, t_live_doctor]
+        t_live_ida, t_live_gateway, t_live_skylink, t_live_devbench, t_live_papyrus, t_live_doctor]
 NET = [t_net_nexus]
 ARGS_GHIDRA = False
 
@@ -1267,7 +1444,14 @@ def main():
         return 0
     VERBOSE = "-v" in args or "--verbose" in args
     ARGS_GHIDRA = "--ghidra" in args
-    only = args[args.index("-k") + 1] if "-k" in args else ""
+    if "-k" in args:
+        kidx = args.index("-k")
+        if kidx + 1 >= len(args):
+            print("selftest: -k requires a filter string", file=sys.stderr)
+            return 2
+        only = args[kidx + 1]
+    else:
+        only = ""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     checks = STATIC + (LIVE if "--live" in args or ARGS_GHIDRA else []) + (NET if "--net" in args else [])

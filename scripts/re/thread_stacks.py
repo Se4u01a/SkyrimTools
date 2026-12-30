@@ -14,15 +14,14 @@ from earlier calls show too. The innermost few and those repeated across snapsho
 import ctypes
 import ctypes.wintypes as wt
 import os
+import subprocess
 import sys
-
-k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-psapi = ctypes.WinDLL("psapi", use_last_error=True)
-ntdll = ctypes.WinDLL("ntdll")
 
 TH32CS_SNAPTHREAD = 0x4
 PROCESS_ALL = 0x0410 | 0x0010  # query info + vm read
 THREAD_ALL = 0x0002 | 0x0008 | 0x0010 | 0x0040  # suspend/resume, get context, query info
+INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+MAX_MODULES = 2048
 
 
 class THREADENTRY32(ctypes.Structure):
@@ -58,17 +57,36 @@ class MODULEINFO(ctypes.Structure):
     _fields_ = [("lpBaseOfDll", ctypes.c_void_p), ("SizeOfImage", wt.DWORD), ("EntryPoint", ctypes.c_void_p)]
 
 
-def modules(hproc):
-    arr = (ctypes.c_void_p * 2048)()
+def _load_libs():
+    if not hasattr(ctypes, "WinDLL"):
+        return None, None, None
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    psapi = ctypes.WinDLL("psapi", use_last_error=True)
+    ntdll = ctypes.WinDLL("ntdll")
+    k32.OpenProcess.restype = wt.HANDLE
+    k32.OpenThread.restype = wt.HANDLE
+    k32.CreateToolhelp32Snapshot.restype = wt.HANDLE
+    k32.SuspendThread.restype = wt.DWORD
+    k32.ResumeThread.restype = wt.DWORD
+    return k32, psapi, ntdll
+
+
+def modules(psapi, hproc):
+    arr = (ctypes.c_void_p * MAX_MODULES)()
     needed = wt.DWORD()
-    psapi.EnumProcessModulesEx(hproc, arr, ctypes.sizeof(arr), ctypes.byref(needed), 3)
+    if not psapi.EnumProcessModulesEx(hproc, arr, ctypes.sizeof(arr), ctypes.byref(needed), 3):
+        return []
+    count = min(needed.value // ctypes.sizeof(ctypes.c_void_p), MAX_MODULES)
     out = []
-    for i in range(needed.value // ctypes.sizeof(ctypes.c_void_p)):
+    for i in range(count):
         h = arr[i]
         name = ctypes.create_unicode_buffer(260)
         psapi.GetModuleBaseNameW(hproc, ctypes.c_void_p(h), name, 260)
         mi = MODULEINFO()
-        psapi.GetModuleInformation(hproc, ctypes.c_void_p(h), ctypes.byref(mi), ctypes.sizeof(mi))
+        if not psapi.GetModuleInformation(hproc, ctypes.c_void_p(h), ctypes.byref(mi), ctypes.sizeof(mi)):
+            continue
+        if not mi.lpBaseOfDll:
+            continue
         out.append((mi.lpBaseOfDll, mi.lpBaseOfDll + mi.SizeOfImage, name.value))
     out.sort()
     return out
@@ -81,7 +99,7 @@ def where(mods, a):
     return None
 
 
-def read(hproc, addr, size):
+def read(k32, hproc, addr, size):
     buf = ctypes.create_string_buffer(size)
     got = ctypes.c_size_t()
     if not k32.ReadProcessMemory(hproc, ctypes.c_void_p(addr), buf, size, ctypes.byref(got)):
@@ -93,9 +111,9 @@ def read(hproc, addr, size):
     return buf.raw[:got.value]
 
 
-def is_after_call(hproc, mods, a):
+def is_after_call(k32, hproc, mods, a):
     # a call precedes the return address: E8 rel32 (5 bytes) or FF /2 (2..7 bytes)
-    code = read(hproc, a - 7, 7)
+    code = read(k32, hproc, a - 7, 7)
     if len(code) < 7:
         return False
     if code[2] == 0xE8:
@@ -107,8 +125,13 @@ def is_after_call(hproc, mods, a):
 
 
 def find_pid(name):
-    import subprocess
-    out = subprocess.run(["tasklist", "/FO", "CSV", "/NH", "/FI", "IMAGENAME eq " + name], capture_output=True, text=True, encoding="oem", errors="replace").stdout or ""
+    try:
+        out = subprocess.run(
+            ["tasklist", "/FO", "CSV", "/NH", "/FI", "IMAGENAME eq " + name],
+            capture_output=True, text=True, encoding="oem", errors="replace", timeout=15,
+        ).stdout or ""
+    except (OSError, subprocess.TimeoutExpired):
+        return None
     for line in out.splitlines():  # tasklist prints in the OEM codepage (cp866 on Russian Windows), not UTF-8
         parts = [x.strip('"') for x in line.split('","')]
         if len(parts) > 1 and parts[0].lower() == name.lower():
@@ -121,10 +144,24 @@ def main():
     if "-h" in args or "--help" in args:
         print(__doc__.strip())
         return
+    k32, psapi, ntdll = _load_libs()
+    if k32 is None:
+        print("thread_stacks: Windows only", file=sys.stderr)
+        sys.exit(1)
     limit = 24
     if "--max" in args:
         k = args.index("--max")
-        limit = int(args[k + 1])
+        if k + 1 >= len(args):
+            print("thread_stacks: --max needs a number", file=sys.stderr)
+            sys.exit(2)
+        try:
+            limit = int(args[k + 1])
+        except ValueError:
+            print("thread_stacks: --max needs an integer", file=sys.stderr)
+            sys.exit(2)
+        if limit < 0:
+            print("thread_stacks: --max must be non-negative", file=sys.stderr)
+            sys.exit(2)
         del args[k:k + 2]
     busy_only = "--busy" in args
     with_ids = "--ids" in args
@@ -134,6 +171,9 @@ def main():
     if not pid:
         print("no process", target, "(is the game running?)", file=sys.stderr)
         sys.exit(1)
+    if pid == os.getpid():
+        print("thread_stacks: refusing to suspend own process", file=sys.stderr)
+        sys.exit(2)
     namer = None
     if with_ids:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -154,59 +194,70 @@ def main():
             base, i = by_off[k]
             name = known.get(i, "").split("  [")[0]
             return "%s(ID %d+%X%s)" % (w, i, o - base, " " + name if name else "")
-    k32.OpenProcess.restype = wt.HANDLE
-    k32.OpenThread.restype = wt.HANDLE
     hproc = k32.OpenProcess(PROCESS_ALL, False, pid)
     if not hproc:
-        print("OpenProcess failed", ctypes.get_last_error())
-        return
-    mods = modules(hproc)
-    snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0)
-    te = THREADENTRY32()
-    te.dwSize = ctypes.sizeof(te)
-    tids = []
-    ok = k32.Thread32First(snap, ctypes.byref(te))
-    while ok:
-        if te.th32OwnerProcessID == pid:
-            tids.append(te.th32ThreadID)
-        ok = k32.Thread32Next(snap, ctypes.byref(te))
-    k32.CloseHandle(snap)
-    print("pid %d: %d threads, %d modules" % (pid, len(tids), len(mods)))
-    for tid in tids:
-        ht = k32.OpenThread(THREAD_ALL, False, tid)
-        if not ht:
-            print("thread %d: open failed" % tid)
-            continue
-        start = ctypes.c_void_p()
-        ntdll.NtQueryInformationThread(wt.HANDLE(ht), 9, ctypes.byref(start), ctypes.sizeof(start), None)
-        ctx = CONTEXT()
-        ctx.ContextFlags = 0x100003  # CONTEXT_AMD64 | CONTROL | INTEGER
-        k32.SuspendThread(wt.HANDLE(ht))
+        print("OpenProcess failed", ctypes.get_last_error(), file=sys.stderr)
+        sys.exit(1)
+    try:
+        mods = modules(psapi, hproc)
+        snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0)
+        if not snap or snap == INVALID_HANDLE_VALUE:
+            print("CreateToolhelp32Snapshot failed", ctypes.get_last_error(), file=sys.stderr)
+            sys.exit(1)
         try:
-            if not k32.GetThreadContext(wt.HANDLE(ht), ctypes.byref(ctx)):
-                print("thread %d: no context" % tid)
-                continue
-            stack = read(hproc, ctx.Rsp, 0x10000)
+            te = THREADENTRY32()
+            te.dwSize = ctypes.sizeof(te)
+            tids = []
+            ok = k32.Thread32First(snap, ctypes.byref(te))
+            while ok:
+                if te.th32OwnerProcessID == pid:
+                    tids.append(te.th32ThreadID)
+                ok = k32.Thread32Next(snap, ctypes.byref(te))
         finally:
-            k32.ResumeThread(wt.HANDLE(ht))
-            k32.CloseHandle(wt.HANDLE(ht))
-        rets = []
-        for off in range(0, len(stack) - 7, 8):
-            v = int.from_bytes(stack[off:off + 8], "little")
-            w = where(mods, v)
-            if w and not w.lower().startswith(("ntdll", "kernel")) or (w and len(rets) < 3):
-                if is_after_call(hproc, mods, v):
-                    rets.append(w)
-            if len(rets) >= limit:
-                break
-        rip = where(mods, ctx.Rip) or hex(ctx.Rip)
-        if busy_only and rip.lower().startswith(("ntdll.dll", "win32u.dll")):
-            continue
-        if namer:
-            rets = [namer(r) for r in rets]
-            rip = namer(rip)
-        print("thread %d start=%s rip=%s" % (tid, where(mods, start.value or 0) or hex(start.value or 0), rip))
-        print("    " + " ".join(rets))
+            k32.CloseHandle(snap)
+        print("pid %d: %d threads, %d modules" % (pid, len(tids), len(mods)))
+        for tid in tids:
+            ht = k32.OpenThread(THREAD_ALL, False, tid)
+            if not ht:
+                print("thread %d: open failed" % tid)
+                continue
+            try:
+                start = ctypes.c_void_p()
+                ntdll.NtQueryInformationThread(wt.HANDLE(ht), 9, ctypes.byref(start), ctypes.sizeof(start), None)
+                ctx = CONTEXT()
+                ctx.ContextFlags = 0x100003  # CONTEXT_AMD64 | CONTROL | INTEGER
+                suspended = k32.SuspendThread(wt.HANDLE(ht)) != 0xFFFFFFFF
+                if not suspended:
+                    print("thread %d: suspend failed" % tid)
+                    continue
+                try:
+                    if not k32.GetThreadContext(wt.HANDLE(ht), ctypes.byref(ctx)):
+                        print("thread %d: no context" % tid)
+                        continue
+                    stack = read(k32, hproc, ctx.Rsp, 0x10000)
+                finally:
+                    k32.ResumeThread(wt.HANDLE(ht))
+            finally:
+                k32.CloseHandle(wt.HANDLE(ht))
+            rets = []
+            for off in range(0, len(stack) - 7, 8):
+                v = int.from_bytes(stack[off:off + 8], "little")
+                w = where(mods, v)
+                if w and not w.lower().startswith(("ntdll", "kernel")) or (w and len(rets) < 3):
+                    if is_after_call(k32, hproc, mods, v):
+                        rets.append(w)
+                if len(rets) >= limit:
+                    break
+            rip = where(mods, ctx.Rip) or hex(ctx.Rip)
+            if busy_only and rip.lower().startswith(("ntdll.dll", "win32u.dll")):
+                continue
+            if namer:
+                rets = [namer(r) for r in rets]
+                rip = namer(rip)
+            print("thread %d start=%s rip=%s" % (tid, where(mods, start.value or 0) or hex(start.value or 0), rip))
+            print("    " + " ".join(rets))
+    finally:
+        k32.CloseHandle(hproc)
 
 
 if __name__ == "__main__":

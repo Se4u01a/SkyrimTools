@@ -102,9 +102,9 @@ if (Test-Path -LiteralPath $home_) {
 $hcExe = Get-SkyrimVar 'HOUSECARL_EXE'
 if (-not $hcExe -or -not (Test-Path -LiteralPath $hcExe)) {
     $candidates = @(
+        (Join-Path $home_ 'housecarl\server\housecarl-mcp.exe'),
         (Join-Path $Repo 'houseCARL\src\housecarl-mcp\bin\Release\net10.0\housecarl-mcp.exe'),
-        (Join-Path $Repo 'houseCARL\server\housecarl-mcp.exe'),
-        (Join-Path $home_ 'housecarl\server\housecarl-mcp.exe')
+        (Join-Path $Repo 'houseCARL\server\housecarl-mcp.exe')
     )
     foreach ($cand in $candidates) {
         if (Test-Path -LiteralPath $cand) { $hcExe = $cand; break }
@@ -127,14 +127,15 @@ if (Test-Path -LiteralPath $hcExe) {
 $dotnet = $null
 $cmd = Get-Command dotnet -ErrorAction SilentlyContinue
 if ($cmd) { $dotnet = $cmd.Source }
-if (-not $dotnet) {
-    $candidate = Join-Path $env:ProgramFiles 'dotnet\dotnet.exe'
-    if (Test-Path -LiteralPath $candidate) { $dotnet = $candidate }
+$dotnetCandidates = @()
+if ($dotnet) { $dotnetCandidates += $dotnet }
+foreach ($cand in @((Join-Path $env:ProgramFiles 'dotnet\dotnet.exe'), (Join-Path $env:USERPROFILE '.dotnet\dotnet.exe'))) {
+    if ((Test-Path -LiteralPath $cand) -and ($dotnetCandidates -notcontains $cand)) { $dotnetCandidates += $cand }
 }
 $net10 = $false
-if ($dotnet) {
-    try { $runtimes = & $dotnet --list-runtimes 2>$null } catch { $runtimes = @() }
-    $net10 = @($runtimes | Where-Object { $_ -match '^Microsoft\.NETCore\.App 10\.' }).Count -gt 0
+foreach ($cand in $dotnetCandidates) {
+    try { $runtimes = & $cand --list-runtimes 2>$null } catch { $runtimes = @() }
+    if (@($runtimes | Where-Object { $_ -match '^Microsoft\.NETCore\.App 10\.' }).Count -gt 0) { $dotnet = $cand; $net10 = $true; break }
 }
 if ($net10) {
     Add-Result '.NET Runtime 10' 'OK' $dotnet
@@ -219,7 +220,8 @@ if (-not (Test-Path -LiteralPath $re)) {
 
 # ---------------------------------------------------------------- Papyrus compiler
 $papyrusCandidates = @()
-if ($env:PAPYRUS_COMPILER_DIR) { $papyrusCandidates += (Join-Path $env:PAPYRUS_COMPILER_DIR 'papyrus-compiler\papyrus.exe'), (Join-Path $env:PAPYRUS_COMPILER_DIR 'papyrus.exe') }
+$papDir = Get-SkyrimVar 'PAPYRUS_COMPILER_DIR'
+if ($papDir) { $papyrusCandidates += (Join-Path $papDir 'papyrus-compiler\papyrus.exe'), (Join-Path $papDir 'papyrus.exe') }
 $papyrusCandidates += (Join-Path $home_ 'papyrus-compiler\papyrus-compiler\papyrus.exe'), (Join-Path $Repo 'tools\papyrus-compiler\papyrus-compiler\papyrus.exe')
 if ($game) { $papyrusCandidates += (Join-Path $game 'Papyrus Compiler\PapyrusCompiler.exe') }
 $papyrusExe = $papyrusCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
@@ -267,8 +269,16 @@ if ($LASTEXITCODE -eq 0) {
 # ---------------------------------------------------------------- IDA Pro MCP (optional, headless idalib)
 $idaMcpPath = & (Join-Path $Repo 'scripts\re\run_ida_mcp.cmd') --check-install $home_ (Get-SkyrimVar 'IDA_MCP_EXE')
 if ($LASTEXITCODE -eq 0) {
-    $idaUsr = if ($env:IDAUSR) { $env:IDAUSR } else { Join-Path $env:APPDATA 'Hex-Rays\IDA Pro' }
-    $idaCfg = Join-Path $idaUsr 'ida-config.json'
+    $idaUsrRaw = Get-SkyrimVar 'IDAUSR'
+    $idaCfg = $null
+    if ($idaUsrRaw) {
+        foreach ($p in ($idaUsrRaw -split ';')) {
+            if ($p -and (Test-Path -LiteralPath (Join-Path $p 'ida-config.json') -PathType Leaf)) { $idaCfg = Join-Path $p 'ida-config.json'; break }
+        }
+        if (-not $idaCfg) { $idaCfg = Join-Path (($idaUsrRaw -split ';')[0]) 'ida-config.json' }
+    } else {
+        $idaCfg = Join-Path $env:APPDATA 'Hex-Rays\IDA Pro\ida-config.json'
+    }
     $idaDb = Get-SkyrimVar 'SKYRIM_IDA_DB_DIR'
     if (-not $idaDb -or -not (Test-Path -LiteralPath $idaDb)) { $idaDb = Join-Path $re 'ida' }
     $hasIdb = Test-Path -LiteralPath (Join-Path $idaDb 'SkyrimSE.exe.i64') -PathType Leaf

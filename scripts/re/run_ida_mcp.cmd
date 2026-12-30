@@ -23,8 +23,10 @@ if "%~1"=="--check-install" (
     echo("%IDA_MCP%"
     exit /b 0
 )
+set "IDA_CFG="
 if defined IDAUSR (
-    set "IDA_CFG=%IDAUSR%\ida-config.json"
+    for %%P in ("%IDAUSR:;=" "%") do if not defined IDA_CFG if exist "%%~P\ida-config.json" set "IDA_CFG=%%~P\ida-config.json"
+    if not defined IDA_CFG set "IDA_CFG=%IDAUSR%\ida-config.json"
 ) else (
     set "IDA_CFG=%APPDATA%\Hex-Rays\IDA Pro\ida-config.json"
 )
@@ -33,11 +35,21 @@ if not exist "%IDA_CFG%" (
     exit /b 1
 )
 if /I "%~1"=="--http" (
-    "%IDA_MCP%" %2 %3 %4 %5 %6 %7 %8 %9
-    exit /b %errorlevel%
+    shift
+    set "IDA_HTTP_ARGS="
+    goto collect_http
 )
 "%IDA_MCP%" --stdio %*
 exit /b %errorlevel%
+
+:collect_http
+if "%~1"=="" (
+    "%IDA_MCP%" %IDA_HTTP_ARGS%
+    exit /b %errorlevel%
+)
+set "IDA_HTTP_ARGS=%IDA_HTTP_ARGS% "%~1""
+shift
+goto collect_http
 
 :missing
 if "%~1"=="--check-install" exit /b 1

@@ -2,7 +2,7 @@
 
 Ported from skyrim-ai-assistant-toolkit (c) 2026 WingedGuardian, MIT License.
 
-Shared by the four tools in this folder so the discovery rule lives in exactly one place. Two things it
+Shared by the five CLI tools in this folder so the discovery rule lives in exactly one place. Two things it
 deliberately does NOT do: bake in a path from the machine it was written on, and pick between candidates
 silently.
 

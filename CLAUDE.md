@@ -14,7 +14,7 @@ is imported here so it is always in context:
 - Claude Code runs an installed plugin from its **cache copy**: after editing `skills/`, `.mcp.json` or
   `.claude-plugin/`, run `/plugin marketplace update skyrim-tools` and restart the session. Scripts are called through
   `%SKYRIM_TOOLS_REPO%`, so edits to `scripts/` apply at once.
-- Plugin skills are namespaced `housecarl:<name>` (e.g. `housecarl:papyrus-reference`); in a bare checkout they are the
+- Plugin skills are namespaced `skyrim-tools:<name>` (e.g. `skyrim-tools:papyrus-reference`); in a bare checkout they are the
   plain folder names. MCP tool names are always bare — `housecarl_records`, `housecarl_apply`.
 - `setup.cmd` registers the plugin in `%USERPROFILE%\.claude\settings.json` (backup:
   `settings.json.skyrimtools.bak`). Health checks in session: `/plugin` shows `skyrim-tools` enabled, `/mcp` shows

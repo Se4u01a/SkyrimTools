@@ -5,7 +5,7 @@ MCP-серверы. С Claude Code он работает как плагин и 
 и серверы те же для любого агента (Codex, VS Code/Copilot, Cursor, Windsurf, Cline, Gemini CLI, opencode) — см.
 раздел «Другие агенты» ниже и [AGENTS.md](AGENTS.md).
 
-Пять MCP-серверов (опциональные: `ida`, `skylink`, `devbench`):
+Пять MCP-серверов (опциональные: `pyghidra-mcp`, `ida`, `skylink`, `devbench`):
 
 - **houseCARL** читает и пишет load order живого экземпляра MO2: записи плагинов, конфликты, патчи в новый ESP,
   (де)компиляция Papyrus, BSA, NIF, поиск на Nexus.
@@ -57,8 +57,8 @@ setup.cmd -HousecarlVersion latest          самый свежий релиз h
 setup.cmd -HousecarlFromSource              собрать houseCARL из исходников (см. ниже про портативные сборки)
 setup.cmd -NoPapyrus                        не ставить компилятор Papyrus (тогда нужен Creation Kit)
 setup.cmd -SkyLink                          поставить SkyLink AI: сервер и две DLL плагина в папку мода MO2
-setup.cmd -DevBench                         поставить DevBench: devbench-bridge.exe вне VFS и SKSE-плагин в новый мод MO2
-setup.cmd -Ida [-IdaDir "..."]              поставить idalib-mcp и активировать idalib (нужна IDA Pro 9+)
+setup.cmd -DevBench [-DevBenchVersion "..."]  поставить DevBench: devbench-bridge.exe вне VFS и SKSE-плагин в новый мод MO2
+setup.cmd -Ida [-IdaDir "..."] [-IdaDbDir "..."]  поставить idalib-mcp и активировать idalib (нужна IDA Pro 9+)
 setup.cmd -Yes                              без вопросов, всё по умолчанию
 setup.cmd -Uninstall                        убрать плагин и переменные (папку установки — после вопроса)
 ```
@@ -78,13 +78,13 @@ setup.cmd -Uninstall                        убрать плагин и пер�
   таблица «что есть, чего нет» (houseCARL, .NET 10, MO2, рабочая папка реверса, Python, скиллы) и команды починки.
   `-Json` — то же машинным форматом.
 - **Скиллы:** [skills/README.md](skills/README.md) — какой скилл на какой вопрос отвечает и нужен ли ему houseCARL.
-  Агент читает `SKILL.md` целиком, а не по имени файла. В Claude Code скилл называется `housecarl:<имя>`, в остальных
+  Агент читает `SKILL.md` целиком, а не по имени файла. В Claude Code скилл называется `skyrim-tools:<имя>`, в остальных
   хостах — просто имя папки. Ссылки на все скиллы в папке агента (например `~\.codex\skills`):
   `scripts\agents\connect.ps1 -Client codex -LinkSkills`; для Claude Code `-Client claude`, для любой другой папки
-  `-SkillsTarget <путь>`.
+  `-SkillsTarget <путь>`. Для DeepSeek Harness: `connect.ps1 -Client dsh -LinkSkills` (`~\.dsh\skills`).
 - **MCP-серверы:** [docs/mcp-clients.md](docs/mcp-clients.md) — готовые конфиги для Codex, VS Code/Copilot, Cursor,
   Windsurf, Cline, Gemini CLI, opencode. Печатает блок с путями этой машины:
-  `scripts\agents\connect.ps1 -Client <codex|vscode|cursor|windsurf|cline|gemini|opencode|json>` (с `-Gateway` — один общий `skyrim-gateway`).
+  `scripts\agents\connect.ps1 -Client <claude|codex|vscode|cursor|windsurf|cline|gemini|opencode|dsh|json>` (с `-Gateway` — один общий `skyrim-gateway`).
 - **VS Code:** в репозитории уже есть `.vscode/mcp.json`, `housecarl`, `pyghidra-mcp`, `ida`, `skylink` и `devbench` подхватываются при открытии папки.
 
 Проверка в деле та же: «какой мод побеждает в записи Iron Sword?» — если сервер подключён, агент ответит по живой

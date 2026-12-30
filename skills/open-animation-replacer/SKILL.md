@@ -18,8 +18,8 @@ does this do", "which submod wins", or "why isn't this animation playing".
 
 **Not this skill.** `.hkx` animation assets, and Nemesis / FNIS / Pandora behaviour files — OAR is
 runtime and needs no behaviour regeneration for its own replacements. A change that belongs in a
-record goes to `housecarl:skypatcher-authoring` (item, NPC and leveled-list properties) or
-`housecarl:spid-authoring` (spells, perks, items and keywords onto NPCs).
+record goes to `skyrim-tools:skypatcher-authoring` (item, NPC and leveled-list properties) or
+`skyrim-tools:spid-authoring` (spells, perks, items and keywords onto NPCs).
 
 The full schema, the ~120-condition roster and the DAR grammar are in
 `references/oar-config-reference.md`; pull a value from there rather than from memory or a web

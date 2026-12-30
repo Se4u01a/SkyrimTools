@@ -4,8 +4,8 @@ description: >-
   Author, build, or audit a native SKSE plugin DLL against CommonLibSSE-NG (alandtse ng) — "plugin"
   here means a compiled DLL, not an .esp or .psc — and load this before any SKSE C++ is written. Use
   for an SKSE plugin or .dll, declaring and registering a native Papyrus function, BSTEventSinks,
-  game hooks (trampoline, Address Library), SE + AE + VR targeting, or reading someone else's SKSE
-  DLL source. Multi-runtime and lifecycle rules compile clean yet fail at load.
+  game hooks (trampoline, Address Library), SE + AE + VR targeting, exposing live DevBench C-ABI tools,
+  or reading someone else's SKSE DLL source. Multi-runtime and lifecycle rules compile clean yet fail at load.
 compatibility: >-
   Requires the houseCARL MCP server and a configured Mod Organizer 2 instance. Building also
   needs MSVC (VS2022 Build Tools), CMake, vcpkg or xmake, and a CommonLibSSE-NG (alandtse ng)
@@ -29,7 +29,7 @@ distributing a form is a different skill.
 lane, and it compiles the consumer `.psc`, never the C++; the read tools for job (c) and for
 load-failure triage are `housecarl_skse` (the SKSE layer of the live order — DLL inventory, the
 declaration-to-implementation pairing, config references) and `housecarl_load_order_status`. Sibling
-skills are written `housecarl:<name>` on a Claude Code install; a Codex install sees the bare folder
+skills are written `skyrim-tools:<name>` on a Claude Code install; a Codex install sees the bare folder
 name (`papyrus-reference`).
 
 ## Route first — which job is this?
@@ -73,7 +73,7 @@ triage never starts with a filesystem hunt.
 ## A native Papyrus function — both halves are written here
 
 The `.psc` declaration for a native you are inventing is written here, beside its C++ registration:
-`housecarl:papyrus-reference` looks up functions that already exist and cannot answer for one that
+`skyrim-tools:papyrus-reference` looks up functions that already exist and cannot answer for one that
 does not.
 
 Registration is keyed by two strings, `(className, functionName)`, resolved at bind time; nothing in

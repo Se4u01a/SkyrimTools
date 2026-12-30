@@ -49,7 +49,7 @@ If the game is running with the save loaded (`skyrim-live-game`):
   - *(Note: SkyLink refuses reads while a menu or message box is open.)*
 - **DevBench (works even with a menu open):**
   - `python scripts\live\devbench.py inspect quests`
-  - `python scripts\live\devbench.py call papyrus "{\"action\":\"call\",\"script\":\"Quest\",\"function\":\"GetCurrentStageID\",\"self\":{\"form\":\"0x<ref>\"},\"args\":[]}"` (also `IsRunning`, `IsCompleted`, `IsStageDone`).
+  - `python scripts\live\devbench.py call papyrus "{\"action\":\"call\",\"script\":\"Quest\",\"function\":\"GetCurrentStageID\",\"self\":{\"form\":\"0x<ref>\"},\"args\":[]}" --write` (`papyrus action=call` is write-gated in `devbench.py` because arbitrary Papyrus calls can mutate VM state; also `IsRunning`, `IsCompleted`, `IsStageDone`).
   - With user permission to use console: `sqv <editorId>` (always with `capture: true`).
 
 ## 4. Diagnose, then propose the smallest safe fix

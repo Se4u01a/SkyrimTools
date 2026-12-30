@@ -25,8 +25,15 @@ exit /b %errorlevel%
 
 :assembly
 set "DOTNET=dotnet.exe"
-if exist "%USERPROFILE%\.dotnet\dotnet.exe" set "DOTNET=%USERPROFILE%\.dotnet\dotnet.exe"
-if exist "%ProgramFiles%\dotnet\dotnet.exe" set "DOTNET=%ProgramFiles%\dotnet\dotnet.exe"
+if exist "%ProgramFiles%\dotnet\shared\Microsoft.NETCore.App\10.*" if exist "%ProgramFiles%\dotnet\dotnet.exe" (
+    set "DOTNET=%ProgramFiles%\dotnet\dotnet.exe"
+) else if exist "%USERPROFILE%\.dotnet\shared\Microsoft.NETCore.App\10.*" if exist "%USERPROFILE%\.dotnet\dotnet.exe" (
+    set "DOTNET=%USERPROFILE%\.dotnet\dotnet.exe"
+) else if exist "%ProgramFiles%\dotnet\dotnet.exe" (
+    set "DOTNET=%ProgramFiles%\dotnet\dotnet.exe"
+) else if exist "%USERPROFILE%\.dotnet\dotnet.exe" (
+    set "DOTNET=%USERPROFILE%\.dotnet\dotnet.exe"
+)
 "%DOTNET%" "%SERVER%" %*
 exit /b %errorlevel%
 

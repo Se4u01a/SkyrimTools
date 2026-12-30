@@ -13,7 +13,7 @@ an NG single-DLL build.
 
 **Boundary — this is the C++ / vtable / memory surface only.** A `RelocateVirtual` vtable slot or a
 `RUNTIME_DATA` C++ field is never a Papyrus function signature. A signature for a function that already
-exists is a `housecarl:papyrus-reference` lookup; a native you are inventing is declared from the grammar
+exists is a `skyrim-tools:papyrus-reference` lookup; a native you are inventing is declared from the grammar
 in the skill body. Never state a Papyrus signature as though it were derived from these C++ headers.
 
 Provenance is cited as `path:line` against the pinned NG corpus (`alandtse/CommonLibVR` @ `8c048b3`, its
@@ -22,7 +22,7 @@ surprising claim traces back to source.
 
 ## Contents
 
-- [SE+AE only — the five rows](#se-ae-only) — the whole file matters once VR is in scope; this is the route when it isn't
+- [SE+AE only — the five rows](#seae-only--the-five-rows) — the whole file matters once VR is in scope; this is the route when it isn't
 - [The core problem](#the-core-problem) — why one layout can't serve three runtimes
 - [The footgun catalog](#the-footgun-catalog) — **the centerpiece**: mistake → symptom → fix
 - [Compile-time vs runtime — the decision rule](#compile-time-vs-runtime--the-decision-rule)
@@ -32,7 +32,7 @@ surprising claim traces back to source.
 - [Lineage caution](#lineage-caution) — po3 vs NG idioms are not portable
 - [Not yet verified in-game](#not-yet-verified-in-game) — what still needs an empirical build-test
 
-## SE+AE only — the five rows {#se-ae-only}
+## SE+AE only — the five rows
 
 Most of this file is about VR, which is the runtime that shifts vtables and changes base classes. If the
 target is **SE + AE and no VR**, read these five rows and stop; the rest is for when VR joins the set.

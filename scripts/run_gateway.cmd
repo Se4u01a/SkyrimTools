@@ -34,14 +34,26 @@ set "SRC="
 if defined SKYRIM_TOOLS_REPO if exist "%SKYRIM_TOOLS_REPO%\gateway\go.mod" set "SRC=%SKYRIM_TOOLS_REPO%\gateway"
 if not defined SRC if exist "%HERE%\gateway\go.mod" set "SRC=%HERE%\gateway"
 if not defined SRC exit /b 1
-echo skyrim-gateway: building %SRC%\bin\skyrim-gateway.exe (first start only) ... 1>&2
-pushd "%SRC%"
+echo skyrim-gateway: building "%SRC%\bin\skyrim-gateway.exe" (first start only) ... 1>&2
+pushd "%SRC%" || exit /b 1
 go build -trimpath -o bin\skyrim-gateway.exe .\cmd\skyrim-gateway 1>&2
 popd
 if exist "%SRC%\bin\skyrim-gateway.exe" set "GW=%SRC%\bin\skyrim-gateway.exe"
 exit /b 0
 
 :fallback
+if /i "%~1"=="status" (
+    echo skyrim-gateway: no binary available; status requires skyrim-gateway.exe. Run setup.cmd. 1>&2
+    exit /b 1
+)
+if /i "%~1"=="stop" (
+    echo skyrim-gateway: no binary available; nothing to stop. Run setup.cmd. 1>&2
+    exit /b 1
+)
+if /i "%~1"=="version" (
+    echo skyrim-gateway: no binary available. Run setup.cmd. 1>&2
+    exit /b 1
+)
 echo skyrim-gateway: no binary available. Run setup.cmd to install the release binary. 1>&2
 echo skyrim-gateway: falling back to houseCARL alone; Ghidra, IDA Pro, SkyLink and DevBench are unavailable in this session. 1>&2
 call "%~dp0run_housecarl.cmd" %*

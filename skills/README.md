@@ -7,13 +7,14 @@ into. This file is the index — an agent without skill auto-discovery can read 
 
 - **Read the whole `SKILL.md`.** The frontmatter (`name`, `description`, `compatibility`) is for routing; the body is the
   knowledge, and it ends by naming the reference files to open for specific jobs.
-- **Read the reference the skill names**, not all of them: they are long on purpose (`papyrus-reference` alone is ~2 MB).
-- **`index.jsonl` is a lookup, not reading.** `papyrus-reference`, `mutagen-reference` and `spid-authoring` ship an index
-  whose lines carry `file` and 1-indexed `line_start`/`line_end`. Grep for the exact quoted token — `"name":"GetActorLevel"`,
-  `"sig":"ARMO"` — and open that shard at that line.
+- **Read the reference the skill names**, not all of them: they are long on purpose (`papyrus-reference` alone is ~3 MB).
+- **`index.jsonl` is a lookup, not reading.** Four skills ship an index (`papyrus-reference` uses `name`/`file`/`line_start`/`line_end`;
+  `mutagen-reference` uses `name`/`sig`/`file`/`line`; `spid-authoring` and `kid-authoring` use `topic`/`file`/`aliases`).
+  Prefer `python scripts\agents\knowledge_search.py search "<query>"` (or the `gateway_knowledge` MCP tool), or grep
+  for the exact quoted token — `"name":"GetLevel"`, `"name":"GetActorValue"`, `"sig":"ARMO"`.
 - **Missing thing ≠ invented thing.** Each reference skill says what to do when the corpus does not carry an entry: warn,
   offer the check, never fabricate a signature or a field.
-- **Naming.** In Claude Code plugin installs a skill is `housecarl:<name>`; every other host and every raw checkout uses
+- **Naming.** In Claude Code plugin installs a skill is `skyrim-tools:<name>` (standalone upstream houseCARL installs use `housecarl:<name>`); every other host and every raw checkout uses
   the bare folder name. MCP tool names are always bare `housecarl_<tool>`.
 
 ## Index

@@ -30,7 +30,7 @@ live idiom every exemplar uses. (The metadata half â€” `SKSEPluginInfo(...)` / `
 real; only the declarative *loader* is absent. Full skeleton is `plugin-skeleton.md`.)
 
 **The Papyrus boundary.** A `.psc` signature for a function that already exists is a
-`housecarl:papyrus-reference` lookup; this reference restates no Papyrus signature as authoritative.
+`skyrim-tools:papyrus-reference` lookup; this reference restates no Papyrus signature as authoritative.
 `RegistrationSet` persists the **C++ side** of a script's `RegisterFor*` subscription, and the `.psc`
 mod-event **names** are that lookup's; the Papyrus `GetFormFromFile(localID, plugin)` global is the `.psc` analogue of the
 C++ `LookupForm` below, named for the boundary only. The event-sink surface (`BSTEventSink`) that
@@ -272,7 +272,7 @@ its serialization **is the re-resolve round-trip you'd otherwise hand-write** â€
 VMHandle, calls `ResolveHandle`, and **drops any handle that fails to resolve**
 (`alandtse-ng/src/SKSE/RegistrationSet.cpp:179-197`); the `Map`/`Unique` variants also re-resolve their
 FormID filter/target. The `.psc`-side mod-event names and argument lists of existing handlers are a
-`housecarl:papyrus-reference` lookup.
+`skyrim-tools:papyrus-reference` lookup.
 
 Two rules keep state clean across the save boundary:
 

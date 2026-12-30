@@ -5,7 +5,8 @@ description: >-
   costs on an existing save, vanilla engine quirks, VR-only differences, NIF/audio format traps, and a porting
   checklist for getting an SE mod onto VR. Load it when the question is "how does the engine actually behave" or
   "why did this work on paper and fail in game" — script timing, a spell that fires on some targets, an invisible
-  weapon, a light plugin that will not load, an update that is or is not safe on a live save, a mesh that crashes.
+  weapon, a light plugin that will not load, an update that is or is not safe on a live save, a mesh that crashes,
+  SE->AE/VR porting, MO2/FOMOD/USVFS rules, and vanilla combat/crafting formulas.
   Not for live reads of a load order (skill skyrim-troubleshooting), not function signatures (papyrus-reference),
   not record schema (mutagen-reference), not compiling (papyrus-compiler), not SKSE C++ (skse-plugin-authoring).
 compatibility: >-
@@ -82,7 +83,7 @@ reference in `skyrim-troubleshooting`), and a recompiled `.pex` that only loads 
 2. **AE 1.6.x** — the same non-VR statements, minus the reverse-engineering addresses, and with the light-plugin
    header-1.71 behaviour.
 3. **VR** — a separate engine build. If a statement does not say VR and is in a non-VR file, assume it does not apply.
-   Conversely, nothing in the two VR files applies to SE or AE.
+   Conversely, nothing in the three VR files (`vr-differences.md`, `vr-papyrus-and-input.md`, `porting-to-vr.md`) applies to SE or AE.
 
 ## Reading the references
 

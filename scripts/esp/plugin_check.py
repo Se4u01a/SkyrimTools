@@ -53,7 +53,7 @@ class HeaderError(ValueError):
 
 def plain_plugin(name):
     cleaned = name.strip()
-    if not cleaned or "/" in cleaned or "\\" in cleaned or ".." in cleaned:
+    if not cleaned or "/" in cleaned or "\\" in cleaned or ".." in cleaned or ":" in cleaned or "\x00" in cleaned:
         raise HeaderError("invalid plugin name: %r" % name)
     return cleaned
 
@@ -149,8 +149,11 @@ def implicit_masters(game, data, folders):
         if ccc.is_file():
             seen = {n.casefold() for n in names}
             for line in ccc.read_text(encoding="utf-8", errors="replace").splitlines():
-                name = line.strip()
-                if name and locate(name, data, folders) is not None and name.casefold() not in seen:
+                raw = line.strip()
+                if not raw:
+                    continue
+                name = plain_plugin(raw)
+                if locate(name, data, folders) is not None and name.casefold() not in seen:
                     names.append(name)
                     seen.add(name.casefold())
     return names
@@ -191,6 +194,7 @@ def check(plugins_txt, data, game, folders):
     encoding = "mbcs" if os.name == "nt" else "cp1252"
     rows = parse_plugins(Path(plugins_txt).read_bytes(), encoding=encoding)
     listed_active = [name for name, active in rows if active]
+    listed_active_keys = {name.casefold() for name in listed_active}
     order, seen = [], set()
     for name in implicit_masters(game, data, folders) + listed_active:
         key = name.casefold()
@@ -198,20 +202,24 @@ def check(plugins_txt, data, game, folders):
             order.append(name)
             seen.add(key)
 
-    findings, headers, on_disk = [], {}, []
+    findings, headers, on_disk, kept_order = [], {}, [], []
     for name in order:
         path = locate(name, data, folders)
         if path is not None:
             on_disk.append(name)
+            kept_order.append(name)
         else:
-            if name in BASE[2:] and name not in listed_active:
+            if name in BASE[2:] and name.casefold() not in listed_active_keys:
                 continue
+            kept_order.append(name)
             findings.append({"kind": "missing", "plugin": name})
             continue
         try:
             headers[name] = plugin_header(path, include_version=True)
         except (OSError, HeaderError) as exc:
             findings.append({"kind": "unreadable", "plugin": name, "detail": str(exc)})
+
+    order = kept_order
 
     def is_master(name):
         h = headers.get(name)

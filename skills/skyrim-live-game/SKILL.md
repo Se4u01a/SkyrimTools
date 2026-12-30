@@ -83,7 +83,7 @@ this conversation for that change, and the report names what was changed so the 
 - Large answers are paged (`page=0` returns only the count; `pageSize` limits rows, typically capped around 200).
 - `GetCharacterBlueprint` writes to `outputPath`, never into the reply.
 
-### DevBench v1.43.0 (all 26 built-in tools; prefix `devbench_` in `skyrim-gateway`)
+### DevBench v1.43.0 (26 built-in tools + `devbench.selftest`; prefix `devbench_` in `skyrim-gateway`; mutating calls go through `gateway_plan` + `gateway_apply`)
 
 | Tool | Read-only actions (no permission needed) | Mutating actions (explicit user request only) |
 |---|---|---|

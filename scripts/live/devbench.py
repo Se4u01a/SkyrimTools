@@ -37,6 +37,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 import time
 import urllib.parse
 
@@ -70,6 +71,8 @@ READ_ONLY_ACTIONS = {
     "input": {"capabilities", "status", "observe", "reachStatus"},
     "notice": {"list"},
     "scenario": {"list", "status"},
+    "capture": {"status"},
+    "record": {"status"},
 }
 SNAPSHOT_KINDS = ("state", "player", "inventory", "quests", "effects")
 VOLATILE_KEYS = {
@@ -86,13 +89,17 @@ class DevbenchError(Exception):
         self.answer = answer
 
 
-def _parse_loopback_url(url):
+def _parse_loopback_url(url, vr=False):
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme not in ("http", "") or not parsed.hostname:
         raise DevbenchError("invalid DevBench URL: %r" % url)
     if parsed.hostname.lower() not in LOOPBACK_HOSTS:
         raise DevbenchError("refusing non-loopback host %r (DevBench is 127.0.0.1 only)" % parsed.hostname)
-    port = parsed.port or (DEFAULT_PORT_SE)
+    port = parsed.port
+    if port is None:
+        port = DEFAULT_PORT_VR if vr else DEFAULT_PORT_SE
+    if not (1 <= port <= 65535):
+        raise DevbenchError("port out of range: %d" % port)
     return parsed.hostname, port
 
 
@@ -119,7 +126,7 @@ def _runtime_candidates(vr=False):
 def discover_endpoint(url=None, port=None, vr=False):
     env_url = url or os.environ.get("DEVBENCH_URL")
     if env_url:
-        return _parse_loopback_url(env_url)
+        return _parse_loopback_url(env_url, vr=vr)
     env_port = port if port is not None else (int(os.environ["DEVBENCH_PORT"]) if os.environ.get("DEVBENCH_PORT") else None)
     if env_port is not None:
         if not (1 <= env_port <= 65535):
@@ -210,6 +217,8 @@ class Client:
         return data
 
     def call(self, tool, args=None):
+        if not tool or tool in (".", "..") or "/" in tool or "\\" in tool or "\x00" in tool:
+            raise DevbenchError("invalid tool name: %r" % tool)
         encoded = urllib.parse.quote(tool, safe=".")
         status, raw = self._request("POST", "/api/tool/" + encoded, args or {})
         data = self._json_response(status, raw, tool)
@@ -222,11 +231,26 @@ class Client:
 def is_read_only_call(tool, args):
     if tool in READ_ONLY_TOOLS:
         return True
+    if tool == "wait" and isinstance(args, dict):
+        return "hours" not in args and ("ms" in args or "until" in args)
     allowed = READ_ONLY_ACTIONS.get(tool)
     if not allowed or not isinstance(args, dict):
         return False
     action = args.get("op") if tool == "gfx" else args.get("action")
     return action in allowed
+
+
+def is_server_read_only(client, tool):
+    """For custom mod tools not in the static allowlist, honor explicit readOnly=true from /api/tools."""
+    if "." not in tool:
+        return False
+    try:
+        for entry in client.tools():
+            if entry.get("name") == tool and entry.get("readOnly") is True:
+                return True
+    except (DevbenchError, OSError):
+        return False
+    return False
 
 
 def classify_alive(first, second):
@@ -308,7 +332,19 @@ def take_snapshot(client, out_path):
     _settled(after, "at the end of")
     if before.get("pid") is not None and after.get("pid") != before.get("pid"):
         raise DevbenchError("game PID changed during capture (%s -> %s)" % (before.get("pid"), after.get("pid")))
-    Path(out_path).write_text(json.dumps(snap, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    out = Path(out_path)
+    if out.is_symlink():
+        raise DevbenchError("refusing to write snapshot to symlink: %s" % out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".devbench-snap-", dir=str(out.resolve().parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(snap, indent=2, ensure_ascii=False) + "\n")
+        os.replace(tmp_name, out)
+    except BaseException:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
     return snap
 
 
@@ -457,6 +493,10 @@ def main(argv=None):
             print("%d difference(s)" % len(rows))
         return 1 if rows else 0
 
+    if args.timeout <= 0:
+        print("devbench: --timeout must be positive", file=sys.stderr)
+        return 2
+
     try:
         host, port = discover_endpoint(args.url, args.port, args.vr)
     except (DevbenchError, ValueError) as exc:
@@ -467,7 +507,8 @@ def main(argv=None):
     try:
         if args.cmd == "health":
             first = client.health()
-            check_pid(client, args.pid)
+            if args.pid is not None and first.get("pid") != args.pid:
+                raise DevbenchError("PID mismatch: expected %d, got %r" % (args.pid, first.get("pid")))
             if not args.alive:
                 _emit(first, args.json)
                 return 0
@@ -475,7 +516,7 @@ def main(argv=None):
             second = client.health()
             state, rc = classify_alive(first, second)
             out = {"state": state, "first": first, "second": second}
-            _emit(out if args.json else json.dumps(out, indent=2), args.json)
+            _emit(out if args.json else json.dumps(out, indent=2, ensure_ascii=False), args.json)
             return rc
 
         check_pid(client, args.pid)
@@ -543,7 +584,7 @@ def main(argv=None):
             payload = json.loads(args.payload)
             if not isinstance(payload, dict):
                 raise DevbenchError("call payload must be a JSON object")
-            if not is_read_only_call(args.tool, payload):
+            if not is_read_only_call(args.tool, payload) and not is_server_read_only(client, args.tool):
                 if not args.write:
                     print("devbench: refusing mutating call %s without --write" % args.tool, file=sys.stderr)
                     return 2

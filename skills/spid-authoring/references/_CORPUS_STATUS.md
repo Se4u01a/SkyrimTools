@@ -133,7 +133,7 @@ cannot reach is a fact the skill will not find.
 - **Layer 2 — done.** `SKILL.md` (the lookup + bundled-or-warn playbook, modeled on
   `papyrus-reference`), `index.jsonl` (routing kept consistent with the `skypatcher-authoring`
   sibling), and `evals/` (trigger + author-output eval sets per HOUSECARL_SKILL_AUTHORING.md
-  §6.4/§6.5) all ship. The skill is live as `/housecarl:spid-authoring`.
+  §6.4/§6.5) all ship. The skill is live as `/skyrim-tools:spid-authoring`.
 
 ## Cluster note
 

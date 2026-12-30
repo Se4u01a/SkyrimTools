@@ -45,7 +45,7 @@ Each rule cost at least one debugging round. Tools are listed in `skyrim-local-t
 ## Engine facts and hooks
 - Never trust an address, ID, vtable slot or "IDA says" comment unverified: map it with `addrlib.py`, look at it in
   Ghidra (`skyrim-reverse-engineering`), write what was checked into the code comment.
-- CommonLibSSE-NG is shared at `D:\Games\Issen\CommonLibSSE-NG` (`../CommonLibSSE-NG` from a project); RDF's
+- On the author's machine only: CommonLibSSE-NG is shared at `D:\Games\Issen\CommonLibSSE-NG` (`../CommonLibSSE-NG` from a project); RDF's
   xmake.lua points to a missing `D:/Games/_build/...` path.
 - Freezes: snapshot threads from outside (`thread_stacks.py --busy --ids`, 2-3 times); the busy thread the main thread
   waits for is the suspect. Say what is proven (repeating frames) and what is a guess. Other mods' Scaleform scripts

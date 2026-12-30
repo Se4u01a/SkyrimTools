@@ -73,8 +73,7 @@ or no build-up, and the vanilla path is the one the engine supports.
 - PapyrusTweaks keys worth knowing: `iMaxOpsPerFrame` (raise it), `bDisableMissingScriptError` and
   `bDisableNoPropertyOnScriptErrorLogs` (suppress cosmetic version-skew noise), `bSpeedUpNativeCalls` (decouples native
   calls from framerate — a real performance win), `iStackDumpTimeoutMS` (lower it so a stack dump fires before a freeze
-  times out and the offending stack is actually captured), `bDisableMissingScriptError` for orphan noise,
-  `bIgnoreMemoryLimit`.
+  times out and the offending stack is actually captured), `bIgnoreMemoryLimit`.
 - The inflated Papyrus memory settings on a very heavy modlist are load-bearing: read the VM page-policy note in
   [papyrus-runtime.md](papyrus-runtime.md) before changing any `iMax*Memory*` value.
 
@@ -113,7 +112,7 @@ acting, and keep a personal "do not update past X" list.**
 
 Measuring anything in a running game needs a probe that survives the stall you are trying to detect. The bridge tools
 themselves — and their read/write safety rules — are `skyrim-live-game`. LESSONS MEASURED by the source's author through
-such a bridge (an external tool, not shipped here):
+such a bridge (now integrated optionally via DevBench — `setup.cmd -DevBench`, `scripts\live\devbench.py`, skill `skyrim-live-game`):
 
 - A live bridge runs on **its own thread**, so a deadlocked, hung or paused game still answers a ping. **A ping is not
   proof the game is alive.**

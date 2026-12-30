@@ -13,8 +13,7 @@ is the order to take it in and the ways a freeze lies to you.
 | Screen frozen with a menu or console open | **not a hang** — the simulation is paused | frame counter static while the task queue is empty |
 | Process gone, no dump | a crash the logger missed | [crash.md](crash.md) and the OS event log |
 
-- **A frozen frame alone is not proof of a hang.** MEASURED through a live in-game bridge (an external tool, not shipped
-  here): a static frame counter with an **empty task queue** is a pause, a console or a load; a static frame counter with
+- **A frozen frame alone is not proof of a hang.** MEASURED through a live in-game bridge (DevBench is available optionally via `setup.cmd -DevBench` / `scripts\live\devbench.py`): a static frame counter with an **empty task queue** is a pause, a console or a load; a static frame counter with
   **tasks pending and no task progress** is the main-thread queue starved, which is a hang. The frame counter and the task
   queue together are the discriminator; the frame counter alone cries wolf every time the user opens a menu.
 - A live bridge runs on its own thread, so it answers a ping from a deadlocked game. **A ping is not proof of life**,
@@ -41,8 +40,9 @@ is the order to take it in and the ways a freeze lies to you.
 
 
 To read what the frozen game has in memory (quest stage, aliases, actor values, the load order it resolved), a live
-bridge inside the game process is the tool — skill `skyrim-live-game`, which is also where its safety rules live. It
-answers reads through a stall, which is exactly why its answers are not evidence the game is running (see below).
+bridge inside the game process is the tool — skill `skyrim-live-game`, which is also where its safety rules live. Only off-thread health endpoints (DevBench `GET /api/health` / `ping`) answer through a stall — main-thread
+gameplay queries (quests/inventory/effects) return HTTP 504 while the main thread is hung. That is why a `ping`
+alone is never proof the game is running (`devbench.py health --alive` checks `frame`, `lastTaskFrame`, and `pendingTasks`).
 
 ## The Papyrus side of a freeze
 

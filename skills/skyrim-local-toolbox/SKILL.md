@@ -3,7 +3,8 @@ name: skyrim-local-toolbox
 description: >-
   Catalog of every Skyrim modding tool on this machine and where it lives: the SkyrimTools plugin's MCP servers
   (houseCARL, pyghidra-mcp, optional ida, skylink, devbench) and scripts (espscan, pexdis, addrlib, se2ae, thread_stacks, merge_ini,
-  font_has, espdiff, the log/save triage scripts), the
+  font_has, espdiff, postmortem, plugin_check, mod_verify, archive_triage, logging_registry, nexus_gql, papyrusc, devbench,
+  knowledge_search, and the log/save triage scripts), the
   project tools in RDF / IssenFramework (hkxcheck, Pandora staging, clip sets, DF packs), Skyrim-Animation-Studio's
   issen-clip / df-limb, SageHavokEditor, Skyrim RE Toolkit, BethesdaGhidraScripts, and the MO2 instances. Load when you
   need a tool for a Skyrim task and do not know which one, when a housecarl_* tool is not loaded and a local substitute

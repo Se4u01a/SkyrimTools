@@ -7,6 +7,9 @@ description: >-
   through the pyghidra-mcp MCP server (or its CLI when the server is not loaded). Use when the game hangs or crashes and
   a log names addresses, when a hook site / function / vtable slot must be found or checked before writing SKSE code,
   when another mod's DLL behaviour must be understood, or when an IDA reference in a comment must be verified.
+  Also covers optional headless IDA Pro (`idalib-mcp`, `ida_*`), `se2ae.py` SE 1.5.97 <-> AE 1.6.x lookup,
+  `ida-db-inventory.md`, and live DevBench SEH-guarded memory reads.
+compatibility: Windows. Requires Python 3 (stdlib for addrlib/se2ae/pdbsym/thread_stacks/swf_as2; RE venv for capstone/pefile/mcp scripts); optional Ghidra (`setup.cmd -Ghidra`) or licensed IDA Pro 9+ (`setup.cmd -Ida`).
 ---
 
 # Skyrim reverse engineering (local)
@@ -22,7 +25,7 @@ The scripts and the ID name table are in SkyrimTools (git, `%SKYRIM_TOOLS_REPO%`
 | `re\ghidra_12.2_PUBLIC\` | Ghidra 12.2 (official NSA build, SHA-256 checked) |
 | `re\jdk-*\` | Temurin JDK 25 (Ghidra 12.2 needs Java 25). Setup records the selected folder in `jdk-current.txt`. |
 | `re\venv\` | Python 3.10-3.13 venv from `requirements-re.txt`: `pyghidra-mcp` 0.3.0, `pyghidra`, the MCP client SDK, `capstone`, `pefile` |
-| `re\gdt\` | Data Type Archives from **Skyrim RE Toolkit** (`CommonLibSSE_SE_b93280e.gdt`, AE, VR; installed by `setup.cmd -Ghidra`, auto-passed via `--gdt` when present) |
+| `re\gdt\` | Data Type Archives from **Skyrim RE Toolkit** (`CommonLibSSE_SE_b93280e.gdt` or `CommonLibSSE_AE_b93280e.gdt`, selected for the detected game by `setup.cmd -Ghidra`, auto-passed via `--gdt` when present; no VR `.gdt` is pinned) |
 | `re\BethesdaGhidraScripts\` | optional, by hand: **BethesdaGhidraScripts** (doodlum / alandtse fork: Clang pipeline to import CommonLib / Address Library symbols into Ghidra) |
 | `re\skyrim-re-toolkit\` | **Skyrim RE Toolkit** framework repository (type generator, symbol archive, runtime inspection harnesses) |
 | `re\bins\skyrim\SkyrimSE.exe` | a copy of the 1.5.97 exe (the game folder's may change; analyse the copy) |
@@ -36,8 +39,10 @@ The scripts and the ID name table are in SkyrimTools (git, `%SKYRIM_TOOLS_REPO%`
 
 ## Quick tools (no Ghidra needed, seconds)
 
-All are plain Python needing `capstone` / `pefile`: run them with `%SKYRIM_RE_DIR%\venv\Scripts\python` (or a system
-Python that has both), from `%SKYRIM_TOOLS_REPO%\scripts\re`; `python` below means that interpreter.
+Only 4 scripts (`calls_in.py`, `disasm_at.py`, `find_vcall.py`, `vtable_slot.py`) need `capstone` / `pefile`,
+and 2 (`decomp.py`, `mcp_call.py`) need `mcp` — run those with `%SKYRIM_RE_DIR%\venv\Scripts\python`. The other 6
+(`addrlib.py`, `se2ae.py`, `thread_stacks.py`, `pdbsym.py`, `swf_as2.py`, `build_id_names.py`) are stdlib-only.
+From `%SKYRIM_TOOLS_REPO%\scripts\re`; `python` below means the appropriate interpreter.
 
 - **Offset <-> ID**: `python addrlib.py off 6D4B6F SkyrimSE.exe+37B26A` -> `ID 40293 +0x7F ...` and the function's name
   when CommonLibSSE-NG / our plugins use that ID. `python addrlib.py id 37996` -> offset. Offsets are RVAs
@@ -93,8 +98,9 @@ Read **[references/ida-db-inventory.md](references/ida-db-inventory.md)** before
 
 ## Ghidra through MCP (pyghidra-mcp)
 
-Shipped by the SkyrimTools plugin (`.mcp.json`) as server `pyghidra-mcp`, stdio, via
-`scripts\re\run_ghidra_mcp.cmd`; tool names contain `pyghidra-mcp` (deferred: load them with ToolSearch "pyghidra"). The JVM starts in ~20-60 s at session start.
+In Claude Code, `.mcp.json` starts `skyrim-gateway` (`scripts\run_gateway.cmd`), which exposes backend `ghidra`
+(`scripts\re\run_ghidra_mcp.cmd`) lazily on first call using cached tool schemas (JVM startup takes ~20-60 s on
+first use, not at session start). Direct MCP clients may also wire `pyghidra-mcp` directly via `connect.ps1`.
 
 `scripts\re\run_ghidra_mcp.cmd` automatically attaches the **Skyrim RE Toolkit** GDT archive
 (`re\gdt\CommonLibSSE_*.gdt`, preferring SE) via `--gdt`, making CommonLibSSE structures (`Actor`, `TESObjectREFR`, etc.)

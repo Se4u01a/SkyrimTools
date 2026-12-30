@@ -25,9 +25,9 @@ token up, never invent one, because a wrong token fails silently.
 
 **Scope.** SPID's target is NPCs. It is *best* for groups — faction, race, level, trait — and it can
 also name one NPC by EditorID or FormID (`references/filters.md` §1 and §2), so a single-NPC
-distribution is a real SPID line, not a refusal. For one NPC, `housecarl:skypatcher-authoring` is
+distribution is a real SPID line, not a refusal. For one NPC, `skyrim-tools:skypatcher-authoring` is
 usually the *better* fit, and a record's *own fields* are its job outright; a keyword onto *item
-records* is `housecarl:kid-authoring`. Siblings carry the `housecarl:` prefix on a Claude Code
+records* is `skyrim-tools:kid-authoring`. Siblings carry the `housecarl:` prefix on a Claude Code
 plugin install; a Codex flat install sees the bare folder name (`kid-authoring`).
 
 ## First step — open the grammar reference
@@ -129,7 +129,7 @@ Measure the population before shipping a SPID line. These checks are read-only:
    or the **FormLink wire form** (`Factions[*any].Faction = 01BCC0:Skyrim.esm`), which compares the
    link itself. Prefer the wire form when you already hold the FormID — it needs no second
    resolution — and the link step when you only know the EditorID. Either way, resolve the field path
-   with `housecarl:mutagen-reference` rather than guessing it. For a **union** of groups, one call
+   with `skyrim-tools:mutagen-reference` rather than guessing it. For a **union** of groups, one call
    does it: a comma list inside the predicate (`Factions[*any].Faction in [01BCC0:Skyrim.esm,
    0267BE:Skyrim.esm]`) censuses both at once, where one predicate per group needs a call each.
 2. **Count how many of those are on a PC level multiplier**, when a Level Filter is in play:
@@ -233,7 +233,7 @@ what SPID looked up; only a live actor shows what SPID applied.
 - **A dynamic keyword IS reachable.** A keyword SPID creates at runtime has no plugin FormID —
   nothing in xEdit to point at — but it is in the game's keyword array, so `Keyword.GetKeyword()`
   finds it by name, which is what makes a no-ESP keyword distribution verifiable from script at all.
-  For the signature use `housecarl:papyrus-reference`; the SPID side is in `references/form-types.md`.
+  For the signature use `skyrim-tools:papyrus-reference`; the SPID side is in `references/form-types.md`.
 - **Chance skips actors by design.** A `Chance` below 100 is *supposed* to miss some NPCs, so two
   sampled actors without the form is an ordinary outcome for `||||||50` — and the roll is re-made
   each session unless `!` pins it per NPC. Set Chance to 100 before calling a rule failed.

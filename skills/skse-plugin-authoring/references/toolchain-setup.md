@@ -6,7 +6,7 @@ enough that "does it load?" is answered in seconds, not by guesswork. This refer
 
 Everything here is the C++ / build-system / SKSE-loader surface. The moment a plugin registers Papyrus
 native functions, the `.psc` signatures on the other side of that boundary are a
-`housecarl:papyrus-reference` lookup where the function already exists, and the skill body's declaration
+`skyrim-tools:papyrus-reference` lookup where the function already exists, and the skill body's declaration
 grammar where you are inventing it — this reference names the C++ registration call and stops. See
 `native-papyrus-functions.md` for the marshalling layer.
 

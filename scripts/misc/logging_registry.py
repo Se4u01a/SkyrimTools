@@ -28,6 +28,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
@@ -499,26 +500,45 @@ class Scanner:
             ]:
                 if not sub.is_dir():
                     continue
-                for path in sorted(sub.iterdir()):
-                    if path.is_file() and path.suffix.lower() in suffixes:
-                        active = "unknown"
-                        if kind == "game-plugin" and self.active is not None:
-                            active = (
-                                "listed-active" if path.name.casefold() in self.active
-                                else "not-listed; implicit-or-inactive-unknown"
-                            )
-                        rel = path.relative_to(root).as_posix()
-                        self.component(kind, path.stem if kind == "native-dll" else path.name, "data/" + rel, active)
+                try:
+                    children = sorted(sub.iterdir())
+                except OSError:
+                    self.issues.append({"path": "data/" + str(sub.relative_to(root).as_posix()),
+                                        "kind": "directory-unreadable"})
+                    continue
+                for path in children:
+                    try:
+                        if path.is_symlink() or not path.is_file() or path.suffix.lower() not in suffixes:
+                            continue
+                    except OSError:
+                        continue
+                    active = "unknown"
+                    if kind == "game-plugin" and self.active is not None:
+                        active = (
+                            "listed-active" if path.name.casefold() in self.active
+                            else "not-listed; implicit-or-inactive-unknown"
+                        )
+                    rel = path.relative_to(root).as_posix()
+                    self.component(kind, path.stem if kind == "native-dll" else path.name, "data/" + rel, active)
             for pattern, kind in [("*.bsa", "BSA"), ("*.ba2", "BA2")]:
-                self.accounting[kind + "_archives_uninspected"] += sum(1 for _ in root.glob(pattern))
+                try:
+                    self.accounting[kind + "_archives_uninspected"] += sum(1 for _ in root.glob(pattern))
+                except OSError:
+                    pass
             scripts = root / "Scripts"
             if scripts.is_dir():
-                self.accounting["loose_PEX_uninspected"] += sum(1 for _ in scripts.glob("*.pex"))
+                try:
+                    self.accounting["loose_PEX_uninspected"] += sum(1 for _ in scripts.glob("*.pex"))
+                except OSError:
+                    pass
             mcm = root / "MCM" / "Config"
             if mcm.is_dir():
-                for path in sorted(mcm.iterdir()):
-                    if path.is_dir():
-                        self.component("mcm-definition", path.name, "data/MCM/Config/" + path.name)
+                try:
+                    for path in sorted(mcm.iterdir()):
+                        if path.is_dir() and not path.is_symlink():
+                            self.component("mcm-definition", path.name, "data/MCM/Config/" + path.name)
+                except OSError:
+                    self.issues.append({"path": "data/MCM/Config", "kind": "directory-unreadable"})
 
     def _scan_data_root(self, root, virtual_root=False, origin=""):
         self.visit(root, "data", False, virtual_root=virtual_root, origin=origin)
@@ -696,11 +716,11 @@ def compare(old, new):
 
 def write_outputs(registry, output, scanner, extra=()):
     output = Path(output).resolve()
-    forbidden = [p for p in [scanner.data, scanner.config, *scanner.mo2_roots] if p] + [
+    forbidden = [p for p in [scanner.game, scanner.data, scanner.config, *scanner.mo2_roots] if p] + [
         Path(p).resolve() for _, p in extra
     ]
-    if (scanner.game and output == scanner.game) or any(output == p or p in output.parents for p in forbidden):
-        raise ValueError("output must be outside scanned Data, MO2, config and extra roots")
+    if any(output == p or p in output.parents for p in forbidden):
+        raise ValueError("output must be outside scanned game, Data, MO2, config and extra roots")
     output.mkdir(parents=True, exist_ok=True)
     for name, content in [
         ("registry.json", json.dumps(registry, indent=2, ensure_ascii=True) + "\n"),
@@ -709,10 +729,15 @@ def write_outputs(registry, output, scanner, extra=()):
         target = output / name
         if target.is_symlink():
             raise ValueError("refusing output-file symlink")
-        temporary = output / ("%s.tmp-%d" % (name, os.getpid()))
-        with temporary.open("x", encoding="utf-8", newline="\n") as stream:
-            stream.write(content)
-        os.replace(temporary, target)
+        fd, tmp_name = tempfile.mkstemp(prefix=".%s-" % name, dir=str(output))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+                stream.write(content)
+            os.replace(tmp_name, target)
+        except BaseException:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+            raise
 
 
 def main(argv=None):
@@ -813,7 +838,7 @@ def main(argv=None):
             }
         print(json.dumps(result, indent=2, ensure_ascii=True))
         return 0
-    except (OSError, ValueError, KeyError) as exc:
+    except (OSError, ValueError, KeyError, TypeError) as exc:
         print("logging_registry: %s: %s" % (type(exc).__name__, exc), file=sys.stderr)
         return 2
 

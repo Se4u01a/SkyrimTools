@@ -192,7 +192,7 @@ Havok body have not loaded is an `EXCEPTION_ACCESS_VIOLATION` CTD. Guard every p
 - `Caster.PushActorAway(target, 15.0)` → the target flies away from the player. Correct.
 - `target.PushActorAway(caster, 15.0)` → the **player** flies away from the target. This is the classic
   self-knockback bug: the enemy takes damage and no knockback, the player gets launched.
-- For a visible stagger, `PushActorAway(caster, 1.0-3.0)` reads as a stumble and is engine-native.
+- For a visible stagger, `Caster.PushActorAway(target, 1.0-3.0)` reads as a stumble and is engine-native.
 
 ## Null references, and the guard that is not a guard
 

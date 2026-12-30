@@ -4,7 +4,7 @@ The triage backbone for "my SKSE plugin won't load" and "the game CTDs at startu
 can produce writes one exact-format line to a log and, usually, one popup — and the popup *caption* plus
 the log *string* together pin the cause. This reference maps symptom → log line → cause → fix.
 
-This is also the material houseCARL's future **crash-diagnostics** skill consumes. Where a plugin-author
+This is also the material consumed by the `skyrim-troubleshooting` skill (`references/skse-dlls.md`, `references/crash.md`). Where a plugin-author
 reads this table to fix their own plugin, crash-diagnostics reads the same table in reverse — from a
 user's `skse64.log` line or popup caption back to a cause and a fix. Keep the strings verbatim; they are
 version-pinned (below) because SKSE has reworded dialogs across releases.
@@ -199,7 +199,7 @@ what would confirm it.
 
 ## 8. The crash-diagnostics handoff
 
-This table is deliberately structured for reuse. houseCARL's crash-diagnostics skill will read a user's
+This table is deliberately structured for reuse. The `skyrim-troubleshooting` skill (`references/skse-dlls.md`) reads a user's
 `skse64.log` line or popup caption and walk it **backwards** through §1 (which discriminator), §2 (which
 log file, per runtime), and §4/§6 (line → cause → fix). The load-order-independent facts it relies on:
 
@@ -211,5 +211,5 @@ log file, per runtime), and §4/§6 (line → cause → fix). The load-order-ind
 - the last `dispatch message (<n>)` / `loading plugin "<name>"` line before a crash localizes the failing
   phase or plugin.
 
-When crash-diagnostics ships, these strings live in one place; keep this reference and that skill in sync
+Keep this reference and `skyrim-troubleshooting/references/skse-dlls.md` in sync
 rather than duplicating the table, and keep every string pinned to the SKSE version it was read from.

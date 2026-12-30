@@ -147,7 +147,11 @@ def parse(data):
             name = marker.decode("latin-1")
             if flags & COMPRESSED_FLAG:
                 try:
-                    body = zlib.decompress(body[4:])
+                    decomp = zlib.decompressobj()
+                    inflated = decomp.decompress(body[4:], 64 * 1024 * 1024 + 1)
+                    if len(inflated) > 64 * 1024 * 1024 or not decomp.eof:
+                        raise zlib.error("compressed body exceeds 64 MiB safety limit or is truncated")
+                    body = inflated
                 except zlib.error as exc:
                     problems.append("%s %08X at offset %d: the compressed body does not inflate (%s); its "
                                     "hash is of the raw bytes" % (name, formid, off, exc))
